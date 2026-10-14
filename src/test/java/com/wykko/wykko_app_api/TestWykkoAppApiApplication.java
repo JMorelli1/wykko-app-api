@@ -5,7 +5,10 @@ import org.springframework.boot.SpringApplication;
 public class TestWykkoAppApiApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.from(WykkoAppApiApplication::main).with(TestcontainersConfiguration.class).run(args);
+		System.setProperty("spring.docker.compose.enabled", "false");
+		SpringApplication.from(WykkoAppApiApplication::main)
+			.with(TestcontainersConfiguration.class)
+			.run(args);
 	}
 
 }
