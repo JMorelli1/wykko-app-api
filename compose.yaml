@@ -1,1 +1,49 @@
-services: {}
+services:
+  db:
+    image: postgres:18
+    volumes:
+      - ./init-db:/docker-entrypoint-initdb.d
+      - postgres_data:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: wykko-app-db
+      POSTGRES_USER: dbuser
+      POSTGRES_PASSWORD: dbpass
+    ports:
+      - "127.0.0.1:5432:5432"  # Expose to localhost only
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/wykko-app-db
+    ports:
+      - 8000:8080
+    networks:
+      - app-network
+    depends_on:
+      db:
+        condition: service_healthy
+
+  ui:
+    build: ../wykko-app-ui
+    ports:
+      - 3000:3000
+    networks:
+      - app-network
+    depends_on:
+      - db
+      - api
+
+volumes:
+  postgres_data:
+
+networks:
+  app-network:
+    name: wykko-app-network
+    driver: bridge
