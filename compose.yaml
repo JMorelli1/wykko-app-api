@@ -2,7 +2,7 @@ services:
   db:
     image: postgres:18
     volumes:
-      - ./init-db:/docker-entrypoint-initdb.d
+      - ./postgres:/docker-entrypoint-initdb.d
       - postgres_data:/var/lib/postgresql
     environment:
       POSTGRES_DB: wykko-app-db
@@ -32,6 +32,8 @@ services:
 
   ui:
     build: ../wykko-app-ui
+    environment:
+      API_BASE_URL: http://api:8080
     ports:
       - 3000:3000
     networks:

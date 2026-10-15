@@ -1,4 +1,4 @@
-INSERT INTO users (firstName, lastName, email) VALUES
+INSERT INTO users (first_name, last_name, email) VALUES
    ('Alex', 'Morgan', 'alex.morgan@example.com'),
    ('Jordan', 'Lee', 'jordan.lee@example.com'),
    ('Taylor', 'Reed', 'taylor.reed@example.com'),
