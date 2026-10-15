@@ -1,0 +1,13 @@
+package com.wykko.wykko_app_api.repository;
+
+import com.wykko.wykko_app_api.model.User;
+import org.springframework.data.repository.CrudRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+@Repository
+public interface UserRepository extends CrudRepository<User, Long> {
+    Optional<User> findByEmail(String email);
+    User save(User user);
+}
