@@ -2,15 +2,24 @@ spring:
   application:
     name: wykko-app-api
   datasource:
-    url: jdbc:postgresql://localhost:5432/wykko-app-db
-    username: dbuser
-    password: dbpass
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/wykko-app-db}
+    username: ${DATABASE_USERNAME:dbuser}
+    password: ${DATABASE_PASSWORD:dbpass}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
-  security:
-    user:
-      name: admin
-      password: adminpass
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+  session:
+    timeout: ${SESSION_DURATION:8h}
+    jdbc:
+      initialize-schema: never
+      cleanup-cron: "0 * * * * *"
+app:
+  session:
+    duration: ${SESSION_DURATION:8h}
+    cookie-name: ${SESSION_COOKIE_NAME:SESSION}
+    secure: ${SESSION_COOKIE_SECURE:false}
+server:
+  forward-headers-strategy: none
