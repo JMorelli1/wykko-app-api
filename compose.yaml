@@ -6,8 +6,8 @@ services:
       - postgres_data:/var/lib/postgresql
     environment:
       POSTGRES_DB: wykko-app-db
-      POSTGRES_USER: dbuser
-      POSTGRES_PASSWORD: dbpass
+      POSTGRES_USER: ${DATABASE_USERNAME:-dbuser}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-dbpass}
     ports:
       - "127.0.0.1:5432:5432"  # Expose to localhost only
     networks:
@@ -21,9 +21,15 @@ services:
   api:
     build: .
     environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/wykko-app-db
+      SPRING_DATASOURCE_USERNAME: ${DATABASE_USERNAME:-dbuser}
+      SPRING_DATASOURCE_PASSWORD: ${DATABASE_PASSWORD:-dbpass}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-SESSION}
+      SESSION_DURATION: ${SESSION_DURATION:-8h}
     ports:
-      - 8000:8080
+      - "127.0.0.1:8000:8080"
     networks:
       - app-network
     depends_on:
