@@ -1,7 +1,7 @@
 package com.wykko.wykko_app_api.controller;
 
-import com.wykko.wykko_app_api.controller.UserController;
-import com.wykko.wykko_app_api.model.User;
+import com.wykko.wykko_app_api.model.entity.User;
+import com.wykko.wykko_app_api.model.enums.AccountRole;
 import com.wykko.wykko_app_api.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,7 +18,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(UserController.class)
-@WithMockUser
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc(addFilters = false)
+@WithMockUser(authorities = "users:read")
 class UserControllerTests {
 
     @Autowired
@@ -29,7 +30,7 @@ class UserControllerTests {
 
     @Test
     void getUsersReturnsUsers() throws Exception {
-        User user = new User("Alex", "Smith", "alex@example.com");
+        User user = User.builder().firstName("Alex").lastName("Smith").email("alex@example.com").accountRole(AccountRole.SCOREKEEPER).build();
         when(userService.getUsers()).thenReturn(List.of(user));
 
         mockMvc.perform(get("/users"))
