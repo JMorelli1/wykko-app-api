@@ -1,7 +1,10 @@
 CREATE TABLE users (
-   id SERIAL PRIMARY KEY,
-   first_name VARCHAR(100) NOT NULL,
-   last_name VARCHAR(100) NOT NULL,
+   id BIGSERIAL PRIMARY KEY,
+   first_name VARCHAR(100),
+   last_name VARCHAR(100),
    email VARCHAR(255) UNIQUE NOT NULL,
+   account_role VARCHAR(32) NOT NULL DEFAULT 'SCOREKEEPER' CHECK (account_role IN ('ADMIN', 'SCOREKEEPER')),
+   password_hash VARCHAR(255),
+   demo_account BOOLEAN NOT NULL DEFAULT FALSE,
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

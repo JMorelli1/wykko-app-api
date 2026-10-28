@@ -1,0 +1,24 @@
+package com.wykko.wykko_app_api.model.enums;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+public enum AccountRole {
+    ADMIN(Set.of("users:read", "users:create", "tournaments:manage")),
+    SCOREKEEPER(Set.of("scores:write", "scores:calculate", "scores:post", "scores:unpost"));
+
+    private final Set<String> permissions;
+
+    AccountRole(Set<String> permissions) {
+        this.permissions = permissions;
+    }
+
+    public List<String> getPermissions() {
+        return this.permissions.stream().sorted().toList();
+    }
+
+    public String getName(){
+        return this.name().toLowerCase(Locale.ROOT);
+    }
+}

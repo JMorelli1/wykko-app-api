@@ -60,6 +60,128 @@ docker compose up --build api
 This starts the API and database in Docker. The API uses `http://localhost:8000`
 with this option. Press **Ctrl+C** to stop; database data stays in a Docker volume.
 
+## Sign in with a persistent session
+
+After you sign in, the API stores your session in PostgreSQL and sends back a
+cookie that identifies it. You stay signed in for eight hours from login, or
+until you log out.
+
+Use the Postman desktop app to try this without shell commands or `jq`.
+[Postman saves and sends session cookies automatically](https://learning.postman.com/latest-v-12/docs/use/send-requests/response-data/cookies).
+Treat the session cookie like a password.
+
+Start the API with the `demo` profile enabled, as shown under [Demo accounts](#demo-accounts).
+The examples below use `http://localhost:8000` for Docker Compose. If you start
+the API with `./gradlew bootTestRun`, use port `8080` in every request instead.
+Keep using the same hostname throughout so Postman can send the saved cookie.
+
+### 1. Get a CSRF token
+
+A cross-site request forgery (CSRF) token is an extra value the API requires when
+you sign in or change data. Send this request in Postman by choosing **GET**,
+entering the URL, and clicking **Send**:
+
+```http
+GET http://localhost:8000/auth/csrf
+```
+
+The response looks like this; your token will be different:
+
+```json
+{
+  "token": "your-csrf-token",
+  "headerName": "X-CSRF-TOKEN"
+}
+```
+
+Copy the `token` value without the surrounding quotes. Postman also saves a
+cookie from this response, which must accompany the login request.
+
+### 2. Sign in
+
+Create a new request with method **POST** and this URL:
+
+```http
+POST http://localhost:8000/auth/login
+```
+
+In **Headers**, add `X-CSRF-TOKEN` as the key and paste your copied token as the value.
+
+In **Body**, select **x-www-form-urlencoded** and add these two fields:
+
+```text
+email       admin@wykko.example
+password    demo
+```
+
+Postman sets the form's content type automatically. Click **Send**. A successful
+login returns `200 OK` with your account details and session expiry (`expiresAt`,
+in UTC):
+
+```json
+{
+  "id": 6,
+  "firstName": "Demo",
+  "lastName": "Admin",
+  "email": "admin@wykko.example",
+  "accountRole": "admin",
+  "permissions": ["tournaments:manage", "users:create", "users:read"],
+  "expiresAt": "2026-10-25T20:00:00Z"
+}
+```
+
+### 3. Check that you are signed in
+
+Create and send this **GET** request:
+
+```http
+GET http://localhost:8000/auth/me
+```
+
+Postman sends the saved session cookie automatically. You do not need to send
+your email, password, or CSRF token for this request. A `200 OK` response with
+your account details confirms that the session works.
+
+After login, get a fresh token from `/auth/csrf` before sending another **POST**
+request, because signing in replaces the CSRF token. To sign out, send
+`POST http://localhost:8000/auth/logout` with that fresh `X-CSRF-TOKEN` header.
+A successful logout returns `204 No Content`.
+
+If a request returns `401 Unauthorized`, sign in again. If it returns `403` with
+`INVALID_CSRF`, get a fresh CSRF token and retry with the same saved cookies.
+
+### Demo accounts
+>The docker compose enables this by default, you can control this by setting a `SPRING_PROFILES_ACTIVE` env var in your terminal.
+
+Enable the `demo` profile explicitly:
+
+```sh
+./gradlew bootTestRun --args='--spring.profiles.active=demo'
+```
+
+| Email | Public demo password | Account role |
+| --- | --- | --- |
+| `admin@wykko.example` | `demo` | `admin` |
+| `scorekeeper@wykko.example` | `demo` | `scorekeeper` |
+
+Provisioning preserves existing IDs, roles, and hashes on restart. Demo identities
+are marked in the database and their emails are reserved against real-account
+creation. With `demo` disabled, both demo logins and previously stored demo sessions
+are rejected. Real accounts can authenticate with demo mode disabled. Existing
+sample users without password hashes cannot log in.
+
+### Permissions
+
+| Role | Permissions |
+| --- | --- |
+| Admin | `users:read`, `users:create`, `tournaments:manage` |
+| Scorekeeper | `scores:write`, `scores:calculate`, `scores:post`, `scores:unpost` |
+
+`GET /auth/me` accepts either role; `GET /users` requires `users:read` and
+`POST /users` requires `users:create`. Scorekeepers receive `403` for either user
+endpoint. Role changes take effect on the next request, and deleted accounts lose
+access. All unlisted application routes are denied.
+
 ## Test and build
 
 Run the tests:
@@ -68,9 +190,6 @@ Run the tests:
 ./gradlew test
 ```
 
-Wait for `BUILD SUCCESSFUL`. Tests cover the User controller, service, and
-repository, plus application startup. Database tests create their own temporary
-PostgreSQL database.
 Open `build/reports/tests/test/index.html` in a browser to see the results.
 
 To run the tests and package the application together:

@@ -1,6 +1,7 @@
 package com.wykko.wykko_app_api.service;
 
-import com.wykko.wykko_app_api.model.User;
+import com.wykko.wykko_app_api.model.entity.User;
+import com.wykko.wykko_app_api.model.enums.AccountRole;
 import com.wykko.wykko_app_api.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,8 +25,9 @@ class UserServiceTests {
 
     @Test
     void getUsersReturnsAllUsersFromRepository() {
-        User alex = new User("Alex", "Smith", "alex@example.com");
-        User sam = new User("Sam", "Jones", "sam@example.com");
+        
+        User alex = User.builder().firstName("Alex").lastName("Smith").accountRole(AccountRole.SCOREKEEPER).email("alex@example.com").build();
+        User sam = User.builder().firstName("Sam").lastName("Jones").accountRole(AccountRole.SCOREKEEPER).email("sam@example.com").build();
         when(userRepository.findAll()).thenReturn(List.of(alex, sam));
 
         assertThat(userService.getUsers()).containsExactly(alex, sam);
