@@ -8,3 +8,14 @@ CREATE TABLE users (
    demo_account BOOLEAN NOT NULL DEFAULT FALSE,
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE tournaments (
+   id BIGSERIAL PRIMARY KEY,
+   name VARCHAR(255) NOT NULL,
+   venue VARCHAR(255) NOT NULL,
+   start_timestamp TIMESTAMPTZ NOT NULL,
+   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   -- Backstop behind the service's validation, in case anything ever bypasses the API.
+   CONSTRAINT tournaments_name_not_blank CHECK (btrim(name) <> ''),
+   CONSTRAINT tournaments_venue_not_blank CHECK (btrim(venue) <> '')
+);
