@@ -69,7 +69,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/auth/me").authenticated()
                         .requestMatchers(HttpMethod.GET, "/users").hasAuthority("users:read")
                         .requestMatchers(HttpMethod.POST, "/users").hasAuthority("users:create")
-                        .requestMatchers(HttpMethod.GET, "/tournaments", "/tournaments/*").hasAuthority("tournaments:manage")
+                        .requestMatchers(HttpMethod.GET, "/tournaments", "/tournaments/*").hasAuthority("tournaments:read")
                         .requestMatchers(HttpMethod.POST, "/tournaments").hasAuthority("tournaments:manage")
                         .anyRequest().denyAll())
                 .httpBasic(basic -> basic.disable())

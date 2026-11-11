@@ -5,9 +5,9 @@ import java.util.Locale;
 import java.util.Set;
 
 public enum AccountRole {
-    ADMIN(Set.of("users:read", "users:create", "tournaments:manage")),
-    SCOREKEEPER(Set.of("scores:write", "scores:calculate", "scores:post", "scores:unpost"));
-
+    ADMIN(Set.of("users:read", "users:create", "tournaments:manage", "tournaments:read")),
+    SCOREKEEPER(Set.of("tournaments:read", "scores:write", "scores:calculate", "scores:post", "scores:unpost"));
+    
     private final Set<String> permissions;
 
     AccountRole(Set<String> permissions) {

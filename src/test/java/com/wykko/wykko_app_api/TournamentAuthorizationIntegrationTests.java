@@ -162,15 +162,13 @@ class TournamentAuthorizationIntegrationTests extends SessionHttpTestSupport {
     }
  
     @Test
-    void aScorekeeperCannotListOrRetrieveTournamentsUnderTheCurrentRules() throws Exception {
-        // Current rule: only tournaments:manage (administrators) may read. If scorekeepers are later
-        // given read access, change this test along with SecurityConfig.
+    void aScorekeeperCanListOrRetrieveTournaments() throws Exception {
         Browser admin = signedInAs(AccountRole.ADMIN);
         long id = node(post(admin, VALID)).path("id").asLong();
         Browser scorekeeper = signedInAs(AccountRole.SCOREKEEPER);
  
-        assertThat(scorekeeper.get("/tournaments").statusCode()).isEqualTo(403);
-        assertThat(scorekeeper.get("/tournaments/" + id).statusCode()).isEqualTo(403);
+        assertThat(scorekeeper.get("/tournaments").statusCode()).isEqualTo(200);
+        assertThat(scorekeeper.get("/tournaments/" + id).statusCode()).isEqualTo(200);
     }
  
     // ---- signed out ----
