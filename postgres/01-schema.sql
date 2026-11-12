@@ -19,3 +19,13 @@ CREATE TABLE tournaments (
    CONSTRAINT tournaments_name_not_blank CHECK (btrim(name) <> ''),
    CONSTRAINT tournaments_venue_not_blank CHECK (btrim(venue) <> '')
 );
+
+CREATE TABLE events (
+    id BIGSERIAL PRIMARY KEY,
+    tournament_id BIGINT NOT NULL REFERENCES tournaments(id),
+    name VARCHAR(255) NOT NULL CHECK (btrim(name) <> ''),
+    status VARCHAR(255) NOT NULL DEFAULT 'SETUP' CHECK (status = 'SETUP'),
+    scorekeeper_id BIGINT REFERENCES users(id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX events_tournament_id_idx ON events(tournament_id);
