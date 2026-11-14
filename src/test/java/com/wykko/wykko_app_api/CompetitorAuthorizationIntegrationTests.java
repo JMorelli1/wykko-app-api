@@ -2,7 +2,7 @@ package com.wykko.wykko_app_api;
 
 import com.wykko.wykko_app_api.model.enums.AccountRole;
 import com.wykko.wykko_app_api.model.entity.User;
-import com.wykko.wykko_app_api.repository.CompetitorRegistrationRepository;
+import com.wykko.wykko_app_api.repository.CompetitorRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
 import com.wykko.wykko_app_api.support.SessionHttpTestSupport;
 import java.net.http.HttpResponse;
@@ -12,7 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CompetitorAuthorizationIntegrationTests extends SessionHttpTestSupport {
-    @Autowired private CompetitorRegistrationRepository registrations;
+    @Autowired private CompetitorRepository registrations;
     @Autowired private TournamentRepository tournaments;
 
     private static final String TOURNAMENT = """

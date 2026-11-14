@@ -39,3 +39,14 @@ CREATE TABLE IF NOT EXISTS rings (
    UNIQUE (id, tournament_id),
    CONSTRAINT fk_rings_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(id)
 );
+
+CREATE TABLE IF NOT EXISTS competitors (
+    id BIGSERIAL PRIMARY KEY,
+    tournament_id BIGSERIAL NOT NULL,
+    first_name VARCHAR(100) NOT NULL,
+    last_name VARCHAR(100) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT competitor_first_name_not_blank CHECK (btrim(first_name) <> ''),
+    CONSTRAINT competitor_last_name_not_blank CHECK (btrim(last_name) <> ''),
+    CONSTRAINT fk_competitors_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE RESTRICT
+);

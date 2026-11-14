@@ -1,10 +1,7 @@
 package com.wykko.wykko_app_api.model.entity;
 
 import jakarta.persistence.*;
-import lombok.AccessLevel;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
@@ -25,11 +22,13 @@ public class Competitor {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "tournament_id", nullable = false)
+    @EqualsAndHashCode.Exclude
     private Tournament tournament;
 
     @Builder
-    public Competitor(String firstName, String lastName) {
+    public Competitor(String firstName, String lastName, Tournament tournament) {
         this.firstName = firstName;
         this.lastName = lastName;
+        this.tournament = tournament;
     }
 }
