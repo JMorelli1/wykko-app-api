@@ -6,8 +6,10 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.BatchSize;
  
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
  
 @Entity
@@ -34,13 +36,12 @@ public class Tournament {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    @OneToMany(fetch = FetchType.LAZY)
-    @JoinColumn(name = "tournament_id")
-    private List<Ring> rings;
+    @OneToMany (mappedBy = "tournament")
+    private List<Ring> rings = new ArrayList<>();
 
-    @OneToMany(fetch = FetchType.LAZY)
-    @JoinColumn(name = "tournament_id")
-    private List<Competitor> competitors;
+    @OneToMany(mappedBy = "tournament")
+    @BatchSize(size = 50)
+    private List<Competitor> competitors = new ArrayList<>();
  
     @Builder
     public Tournament(String name, String venue, Instant startTimestamp) {

@@ -25,12 +25,12 @@ public class TournamentController {
  
     @GetMapping("/tournaments")
     public ResponseEntity<List<TournamentResponse>> getTournaments() {
-        return ResponseEntity.ok(tournamentService.getTournaments().stream().map(TournamentResponse::from).toList());
+        return ResponseEntity.ok(tournamentService.getTournaments());
     }
  
     @GetMapping("/tournaments/{id}")
     public ResponseEntity<TournamentResponse> getTournament(@PathVariable Long id) {
-        return ResponseEntity.ok(TournamentResponse.from(tournamentService.getTournament(id)));
+        return ResponseEntity.ok(tournamentService.getTournament(id));
     }
  
     @PostMapping("/tournaments")

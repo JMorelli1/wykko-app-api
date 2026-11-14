@@ -4,6 +4,7 @@ import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.exception.TournamentSaveException;
 import com.wykko.wykko_app_api.exception.TournamentValidationException;
 import com.wykko.wykko_app_api.model.dto.CreateTournamentRequest;
+import com.wykko.wykko_app_api.model.dto.TournamentResponse;
 import com.wykko.wykko_app_api.model.dto.ValidationApiError.FieldIssue;
 import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
@@ -73,13 +74,18 @@ public class TournamentService {
     }
  
     @Transactional(readOnly = true)
-    public List<Tournament> getTournaments() {
-        return tournamentRepository.findAllByOrderByStartTimestampDescIdDesc();
+    public List<TournamentResponse> getTournaments() {
+        return tournamentRepository
+            .findAllByOrderByStartTimestampDescIdDesc()
+            .stream()
+            .map(TournamentResponse::from)
+            .toList();
     }
  
     @Transactional(readOnly = true)
-    public Tournament getTournament(Long id) {
-        return tournamentRepository.findById(id).orElseThrow(() -> new TournamentNotFoundException(id));
+    public TournamentResponse getTournament(Long id) {
+        Tournament foundTournament = tournamentRepository.findById(id).orElseThrow(() -> new TournamentNotFoundException(id));
+        return TournamentResponse.from(foundTournament);
     }
  
     private static void rejectNullCharacter(List<FieldIssue> issues, String field, String value) {

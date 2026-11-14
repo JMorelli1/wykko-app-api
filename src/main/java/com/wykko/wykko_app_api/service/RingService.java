@@ -1,11 +1,7 @@
 package com.wykko.wykko_app_api.service;
 
-import java.util.Comparator;
 import java.util.List;
 
-import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
-import com.wykko.wykko_app_api.model.entity.Tournament;
-import com.wykko.wykko_app_api.repository.TournamentRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -13,9 +9,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.wykko.wykko_app_api.exception.RingNotFoundException;
 import com.wykko.wykko_app_api.exception.RingSaveException;
+import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateRingRequest;
 import com.wykko.wykko_app_api.model.entity.Ring;
+import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.repository.RingRepository;
+import com.wykko.wykko_app_api.repository.TournamentRepository;
 
 import lombok.RequiredArgsConstructor;
 
