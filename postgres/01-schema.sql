@@ -1,4 +1,4 @@
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
    id BIGSERIAL PRIMARY KEY,
    first_name VARCHAR(100),
    last_name VARCHAR(100),
@@ -9,7 +9,7 @@ CREATE TABLE users (
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE tournaments (
+CREATE TABLE IF NOT EXISTS tournaments (
    id BIGSERIAL PRIMARY KEY,
    name VARCHAR(255) NOT NULL,
    venue VARCHAR(255) NOT NULL,
@@ -29,3 +29,13 @@ CREATE TABLE events (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX events_tournament_id_idx ON events(tournament_id);
+
+CREATE TABLE IF NOT EXISTS rings (
+   id BIGSERIAL PRIMARY KEY,
+   tournament_id BIGSERIAL NOT NULL,
+   name VARCHAR(255) NOT NULL,
+   location VARCHAR(255),
+   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   UNIQUE (id, tournament_id),
+   CONSTRAINT fk_rings_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(id)
+);
