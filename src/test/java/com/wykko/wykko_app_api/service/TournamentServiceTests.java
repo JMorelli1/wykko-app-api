@@ -176,7 +176,8 @@ class TournamentServiceTests {
         Tournament earlier = Tournament.builder().name("A").venue("V").startTimestamp(Instant.parse("2026-09-12T15:00:00Z")).build();
         when(tournamentRepository.findAllByOrderByStartTimestampDescIdDesc()).thenReturn(List.of(later, earlier));
  
-        assertThat(tournamentService.getTournaments()).containsExactly(later, earlier);
+        assertThat(tournamentService.getTournaments()).containsExactly(com.wykko.wykko_app_api.model.dto.TournamentResponse.from(later),
+                com.wykko.wykko_app_api.model.dto.TournamentResponse.from(earlier));
     }
  
     @Test
@@ -191,7 +192,7 @@ class TournamentServiceTests {
         Tournament tournament = Tournament.builder().name(NAME).venue(VENUE).startTimestamp(Instant.parse("2026-09-12T15:00:00Z")).build();
         when(tournamentRepository.findById(3L)).thenReturn(Optional.of(tournament));
  
-        assertThat(tournamentService.getTournament(3L)).isSameAs(tournament);
+        assertThat(tournamentService.getTournament(3L)).isEqualTo(com.wykko.wykko_app_api.model.dto.TournamentResponse.from(tournament));
     }
  
     @Test

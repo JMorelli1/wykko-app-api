@@ -47,8 +47,6 @@ public class TournamentService {
         for (ConstraintViolation<CreateTournamentRequest> violation : validator.validate(request)) {
             issues.add(new FieldIssue(violation.getPropertyPath().toString(), violation.getMessage()));
         }
-        rejectNullCharacter(issues, "name", request.name());
-        rejectNullCharacter(issues, "venue", request.venue());
         Instant start = parseStart(request.startTimestamp(), issues);
  
         if (!issues.isEmpty()) {
@@ -86,13 +84,6 @@ public class TournamentService {
     public TournamentResponse getTournament(Long id) {
         Tournament foundTournament = tournamentRepository.findById(id).orElseThrow(() -> new TournamentNotFoundException(id));
         return TournamentResponse.from(foundTournament);
-    }
- 
-    private static void rejectNullCharacter(List<FieldIssue> issues, String field, String value) {
-        // PostgreSQL cannot store NUL characters; reject them as input instead of failing the save.
-        if (value != null && value.indexOf('\0') >= 0) {
-            issues.add(new FieldIssue(field, field + " must not contain null characters"));
-        }
     }
  
     private static Instant parseStart(String value, List<FieldIssue> issues) {

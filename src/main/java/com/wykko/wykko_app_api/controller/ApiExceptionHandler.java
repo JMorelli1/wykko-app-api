@@ -9,7 +9,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+import java.util.Comparator;
 
 @Slf4j
 @RestControllerAdvice
@@ -19,6 +22,18 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(exception.getStatus()).body(new ApiError(exception.getCode(), exception.getMessage()));
     }
     
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<ValidationApiError> invalidFields(MethodArgumentNotValidException exception) {
+        var fields = exception.getBindingResult().getFieldErrors().stream()
+                .map(error -> new ValidationApiError.FieldIssue(error.getField(), error.getDefaultMessage()))
+                .distinct()
+                .sorted(Comparator.comparing(ValidationApiError.FieldIssue::field)
+                        .thenComparing(ValidationApiError.FieldIssue::message))
+                .toList();
+        return ResponseEntity.badRequest().body(new ValidationApiError(
+                "INVALID_INPUT", "One or more fields are invalid", fields));
+    }
+
     @ExceptionHandler(UserAccountCreationException.class)
     ResponseEntity<ApiError> invalidInput(UserAccountCreationException exception) {
         log.warn("Invalid input: {}", exception.getMessage(), exception);
@@ -83,6 +98,23 @@ public class ApiExceptionHandler {
         log.warn("Invalid identifier: {}", exception.getMessage(), exception);
         return ResponseEntity.badRequest().body(new ApiError("INVALID_ID", "The identifier in the URL is not valid"));
     }
+
+
+    // Handlers for the Ring services
+
+    @ExceptionHandler(RingNotFoundException.class)
+    ResponseEntity<ApiError> ringNotFound(RingNotFoundException exception){
+        log.warn(exception.getMessage(), exception);
+        return ResponseEntity.status(404).body(new ApiError("RING_NOT_FOUND", "Ring not found."));
+    }
+
+    @ExceptionHandler(RingSaveException.class)
+    ResponseEntity<ApiError> ringSaveFailed(RingSaveException exception) {
+        log.error("Ring save failed: {}", exception.getMessage(), exception);
+        return ResponseEntity.internalServerError().body(new ApiError("RING_SAVE_FAILED", "The ring could not be saved"));
+    }
+
+    // Catch all handler for unexcepted errors
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiError> unexpectedError(Exception exception) {

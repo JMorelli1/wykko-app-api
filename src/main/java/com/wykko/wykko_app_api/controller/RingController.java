@@ -11,6 +11,7 @@ import com.wykko.wykko_app_api.model.dto.RingResponse;
 import com.wykko.wykko_app_api.model.entity.Ring;
 import com.wykko.wykko_app_api.service.RingService;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
  
 @RestController
@@ -30,7 +31,7 @@ public class RingController {
     }
  
     @PostMapping
-    public ResponseEntity<RingResponse> createTournament(@PathVariable Long tournamentId, @RequestBody CreateRingRequest request) {
+    public ResponseEntity<RingResponse> createTournament(@PathVariable Long tournamentId, @Valid @RequestBody CreateRingRequest request) {
         Ring saved = ringService.createRing(tournamentId, request);
 
         return ResponseEntity

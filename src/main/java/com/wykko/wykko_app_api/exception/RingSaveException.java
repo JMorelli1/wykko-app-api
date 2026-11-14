@@ -1,10 +1,12 @@
 package com.wykko.wykko_app_api.exception;
 
-public class RingSaveException extends RuntimeException {
+import org.springframework.dao.DataIntegrityViolationException;
+
+public class RingSaveException extends DataIntegrityViolationException {
     public RingSaveException(String msg) {
         super(msg);
     }
-    public RingSaveException(String msg, Error err) {
+    public RingSaveException(String msg, Throwable err) {
         super(msg, err);
     }
 }

@@ -19,7 +19,7 @@ class CompetitorAuthorizationIntegrationTests extends SessionHttpTestSupport {
         {"name":"Fall Classic","venue":"Kennesaw","startTimestamp":"2026-12-01T10:00:00Z"}
         """;
     private static final String VALID = """
-        {"firstName":"Casey","lastName":"Brooks","email":"casey@example.com"}
+        {"firstName":"Casey","lastName":"Brooks"}
         """;
 
     @AfterEach void clean() { registrations.deleteAll(); tournaments.deleteAll(); }
@@ -45,14 +45,13 @@ class CompetitorAuthorizationIntegrationTests extends SessionHttpTestSupport {
         HttpResponse<String> created = send(admin, "POST", path, VALID);
         assertThat(created.statusCode()).isEqualTo(201);
         long id = node(created).path("registrationId").asLong();
-        assertThat(node(created).path("email").asString()).isEqualTo("casey@example.com");
         assertThat(node(admin.get(path)).size()).isEqualTo(1);
         assertThat(node(admin.get(path + "/" + id)).path("firstName").asString()).isEqualTo("Casey");
         assertThat(admin.get("/tournaments/" + other + "/competitors/" + id).statusCode()).isEqualTo(404);
         assertThat(admin.get("/tournaments/" + other + "/competitors").body()).isEqualTo("[]");
         HttpResponse<String> changed = send(admin, "PATCH", path + "/" + id,
                 """
-                {"firstName":"Casey","lastName":"Smith","email":"new@example.com"}
+                {"firstName":"Casey","lastName":"Smith"}
                 """);
         assertThat(changed.statusCode()).isEqualTo(200);
         assertThat(node(changed).path("lastName").asString()).isEqualTo("Smith");
@@ -61,52 +60,17 @@ class CompetitorAuthorizationIntegrationTests extends SessionHttpTestSupport {
         assertThat(node(admin.get(path)).size()).isZero();
     }
 
-    @Test void registrationAndEditingWorkWithoutAnEmail() throws Exception {
-        Browser admin = signedIn(AccountRole.ADMIN);
-        long tid = tournament(admin);
-        String path = "/tournaments/" + tid + "/competitors";
-        HttpResponse<String> created = send(admin, "POST", path,
-                """
-                {"firstName":"Taylor","lastName":"Chen"}
-                """);
-        assertThat(created.statusCode()).isEqualTo(201);
-        long id = node(created).path("registrationId").asLong();
-        assertThat(node(created).path("email").isNull()).isTrue();
-        assertThat(node(admin.get(path)).get(0).path("email").isNull()).isTrue();
-
-        HttpResponse<String> edited = send(admin, "PATCH", path + "/" + id,
-                """
-                {"firstName":"Taylor","lastName":"Reed"}
-                """);
-        assertThat(edited.statusCode()).isEqualTo(200);
-        assertThat(node(edited).path("lastName").asString()).isEqualTo("Reed");
-        assertThat(node(edited).path("email").isNull()).isTrue();
-    }
-
-    @Test void editingNamesPreservesPreviouslySavedEmail() throws Exception {
-        Browser admin = signedIn(AccountRole.ADMIN);
-        long tid = tournament(admin);
-        String path = "/tournaments/" + tid + "/competitors";
-        long id = node(send(admin, "POST", path, VALID)).path("registrationId").asLong();
-        HttpResponse<String> edited = send(admin, "PATCH", path + "/" + id,
-                """
-                {"firstName":"Casey","lastName":"Reed"}
-                """);
-        assertThat(edited.statusCode()).isEqualTo(200);
-        assertThat(node(edited).path("email").asString()).isEqualTo("casey@example.com");
-    }
-
     @Test void invalidFormsAndUnknownIdsHaveHelpfulErrors() throws Exception {
         Browser admin = signedIn(AccountRole.ADMIN);
         long id = tournament(admin);
         String path = "/tournaments/" + id + "/competitors";
         HttpResponse<String> rejected = send(admin, "POST", path,
                 """
-                {"firstName":" ","lastName":"","email":"not-an-email"}
+                {"firstName":" ","lastName":""}
                 """);
         assertThat(rejected.statusCode()).isEqualTo(400);
         assertThat(node(rejected).path("code").asString()).isEqualTo("INVALID_INPUT");
-        assertThat(node(rejected).path("fields").size()).isEqualTo(3);
+        assertThat(node(rejected).path("fields").size()).isEqualTo(2);
         assertThat(admin.get(path + "/999999").statusCode()).isEqualTo(404);
         assertThat(admin.get("/tournaments/999999/competitors").statusCode()).isEqualTo(404);
         assertThat(registrations.count()).isZero();

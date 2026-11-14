@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,11 +28,13 @@ public class RingService {
     
     @Transactional(readOnly = true)
     public List<Ring> getRingList(Long tournamentId) {
-         return ringRepository.findAllByTournamentId(tournamentId);
+        tournamentRepository.findById(tournamentId).orElseThrow(() -> new TournamentNotFoundException(tournamentId));
+        return ringRepository.findAllByTournamentId(tournamentId);
     }
 
     @Transactional(readOnly = true)
     public Ring getRing(Long tournamentId, Long id) {
+        tournamentRepository.findById(tournamentId).orElseThrow(() -> new TournamentNotFoundException(tournamentId));
         return ringRepository.findByTournamentIdAndId(tournamentId, id).orElseThrow(() -> new RingNotFoundException(id));
     }
     
@@ -46,8 +49,8 @@ public class RingService {
 
         try{
             return ringRepository.save(newRing);
-        } catch (Error e){
-            logger.error("Could not save ring %s", newRing.toString(), e);
+        } catch (DataIntegrityViolationException e){
+            logger.error("Could not save ring {}", ringRequest.toString(), e);
             throw new RingSaveException(e.getMessage(), e);
         }
     }
