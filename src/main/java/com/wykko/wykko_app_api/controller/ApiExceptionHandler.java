@@ -29,6 +29,22 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(409).body(new ApiError("EMAIL_EXISTS", "An account with that email already exists"));
     }
  
+    @ExceptionHandler(com.wykko.wykko_app_api.exception.CompetitorValidationException.class)
+    ResponseEntity<ValidationApiError> invalidCompetitor(com.wykko.wykko_app_api.exception.CompetitorValidationException ex) {
+        return ResponseEntity.badRequest().body(new ValidationApiError(
+                "INVALID_INPUT", "One or more competitor fields are invalid", ex.getIssues()));
+    }
+
+    @ExceptionHandler(com.wykko.wykko_app_api.exception.CompetitorNotFoundException.class)
+    ResponseEntity<ApiError> competitorNotFound(com.wykko.wykko_app_api.exception.CompetitorNotFoundException ex) {
+        return ResponseEntity.status(404).body(new ApiError("REGISTRATION_NOT_FOUND", ex.getMessage()));
+    }
+
+    @ExceptionHandler(com.wykko.wykko_app_api.exception.CompetitorDeleteBlockedException.class)
+    ResponseEntity<ApiError> competitorDeleteBlocked(com.wykko.wykko_app_api.exception.CompetitorDeleteBlockedException ex) {
+        return ResponseEntity.status(409).body(new ApiError("DELETE_BLOCKED", ex.getMessage()));
+    }
+
     // Exceptions for tournaments.
  
     @ExceptionHandler(TournamentValidationException.class)

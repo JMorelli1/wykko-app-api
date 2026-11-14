@@ -125,7 +125,7 @@ in UTC):
   "lastName": "Admin",
   "email": "admin@wykko.example",
   "accountRole": "admin",
-  "permissions": ["tournaments:manage", "users:create", "users:read"],
+  "permissions": ["competitors:manage", "tournaments:manage", "tournaments:read", "users:create", "users:read"],
   "expiresAt": "2026-10-25T20:00:00Z"
 }
 ```
@@ -174,8 +174,8 @@ sample users without password hashes cannot log in.
 
 | Role | Permissions |
 | --- | --- |
-| Admin | `users:read`, `users:create`, `tournaments:manage` |
-| Scorekeeper | `scores:write`, `scores:calculate`, `scores:post`, `scores:unpost` |
+| Admin | `users:read`, `users:create`, `tournaments:read`, `tournaments:manage`, `competitors:manage` |
+| Scorekeeper | `tournaments:read`, `scores:write`, `scores:calculate`, `scores:post`, `scores:unpost` |
 
 `GET /auth/me` accepts either role; `GET /users` requires `users:read` and
 `POST /users` requires `users:create`. Scorekeepers receive `403` for either user
@@ -209,3 +209,7 @@ and tests pull requests and pushes to `main` automatically.
 - **Tests work in the terminal but fail in IntelliJ:** Run them from the same terminal for now. IntelliJ run configurations need their own environment variables.
 
 For other container setups, see the [Testcontainers setup guide](https://java.testcontainers.org/supported_docker_environment/).
+
+## Competitor registration API
+
+See [COMPETITOR_FEATURE.md](COMPETITOR_FEATURE.md) for endpoints, required database migration, tests and deletion-scoring integration requirements.
