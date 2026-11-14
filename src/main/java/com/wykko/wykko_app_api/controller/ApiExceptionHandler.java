@@ -14,6 +14,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(com.wykko.wykko_app_api.exception.EventApiException.class)
+    ResponseEntity<ApiError> eventError(com.wykko.wykko_app_api.exception.EventApiException exception) {
+        return ResponseEntity.status(exception.getStatus()).body(new ApiError(exception.getCode(), exception.getMessage()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<ApiError> invalidInput(IllegalArgumentException exception) {
         return ResponseEntity.badRequest().body(new ApiError("INVALID_INPUT", "Invalid account fields or password"));
