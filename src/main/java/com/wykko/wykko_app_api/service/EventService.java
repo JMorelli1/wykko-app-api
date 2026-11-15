@@ -2,6 +2,7 @@ package com.wykko.wykko_app_api.service;
 
 import java.util.List;
 
+import com.wykko.wykko_app_api.model.dto.PatchEventRequest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +30,10 @@ public class EventService {
     @Transactional
     public EventResponse create(Long tournamentId, CreateEventRequest request) {
         Tournament tournament = tournament(tournamentId);
-        return save(new Event(tournament, validName(request)));
+        if (request == null) {
+            throw new EventApiException(400, "INVALID_INPUT", "Event details are required");
+        }
+        return save(new Event(tournament, validName(request.name()), validJudgeCount(request.judgeCount())));
     }
 
     public List<EventResponse> list(Long tournamentId) {
@@ -43,11 +47,17 @@ public class EventService {
     }
 
     @Transactional
-    public EventResponse rename(Long tournamentId, Long eventId, CreateEventRequest request) {
+    public EventResponse patchEvent(Long tournamentId, Long eventId, PatchEventRequest request) {
         tournament(tournamentId);
         Event event = event(tournamentId, eventId);
-        String name = validName(request);
+        if (request == null) {
+            throw new EventApiException(400, "INVALID_INPUT", "Event changes are required");
+        }
+        // Validate every supplied field before mutating the managed entity.
+        String name = request.name() == null ? event.getName() : validName(request.name());
+        int judgeCount = request.judgeCount() == null ? event.getJudgeCount() : validJudgeCount(request.judgeCount());
         event.setName(name);
+        event.setJudgeCount(judgeCount);
         return save(event);
     }
 
@@ -68,11 +78,17 @@ public class EventService {
             throw new EventApiException(ex);
         }
     }
-    private static String validName(CreateEventRequest request) {
-        String name = request == null ? null : request.name();
+    private static String validName(String name) {
         if (name == null || name.isBlank() || name.strip().isEmpty() || name.length() > 255 || name.indexOf('\0') >= 0) {
             throw new EventApiException(400, "INVALID_INPUT", "name is required, must be at most 255 characters, and cannot contain null characters");
         }
         return name.strip();
+    }
+
+    private static int validJudgeCount(Integer judgeCount) {
+        if (judgeCount == null || judgeCount <= 0 || judgeCount % 2 == 0) {
+            throw new EventApiException(400, "INVALID_INPUT", "judgeCount must be a positive odd integer");
+        }
+        return judgeCount;
     }
 }

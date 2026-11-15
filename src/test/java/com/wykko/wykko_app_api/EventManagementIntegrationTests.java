@@ -28,7 +28,7 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         var admin = login(AccountRole.ADMIN);
         String path = path();
         assertThat(node(admin.get(path)).size()).isZero();
-        var created = admin.send("POST", path, "{\"name\":\"  Open forms  \"}", "application/json", admin.csrf());
+        var created = admin.send("POST", path, "{\"name\":\"  Open forms  \", \"judgeCount\": 3}", "application/json", admin.csrf());
         assertThat(created.statusCode()).isEqualTo(201);
         var original = node(created);
         assertThat(original.path("name").asString()).isEqualTo("Open forms");
@@ -56,7 +56,7 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
     @Test void permissionsAndCsrfPreventWrites() throws Exception {
         String path = path();
         var admin = login(AccountRole.ADMIN);
-        var created = admin.send("POST", path, "{\"name\":\"Original\"}", "application/json", admin.csrf());
+        var created = admin.send("POST", path, "{\"name\":\"Original\", \"judgeCount\": 3}", "application/json", admin.csrf());
         String eventPath = path + "/" + node(created).path("eventId").asLong();
         for (var actor : new Browser[]{login(AccountRole.SCOREKEEPER), browser()}) {
             int denied = actor.get(path).statusCode();
@@ -69,11 +69,65 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         assertThat(admin.send("PATCH", eventPath, "{\"name\":\"Changed\"}", "application/json", null).statusCode()).isEqualTo(403);
         assertThat(node(admin.get(eventPath)).path("name").asString()).isEqualTo("Original");
     }
+    @Test void patchUpdatesOnlySuppliedFieldsAndPersistsThem() throws Exception {
+        var admin = login(AccountRole.ADMIN);
+        String path = path();
+        var created = admin.send("POST", path, "{\"name\":\"Original\",\"judgeCount\":3}", "application/json", admin.csrf());
+        assertThat(created.statusCode()).isEqualTo(201);
+        String eventPath = path + "/" + node(created).path("eventId").asLong();
+
+        var countOnly = admin.send("PATCH", eventPath, "{\"judgeCount\":7}", "application/json", admin.csrf());
+        assertThat(countOnly.statusCode()).isEqualTo(200);
+        assertThat(node(countOnly).path("name").asString()).isEqualTo("Original");
+        assertThat(node(countOnly).path("judgeCount").asInt()).isEqualTo(7);
+
+        var nameOnly = admin.send("PATCH", eventPath, "{\"name\":\"  Renamed  \"}", "application/json", admin.csrf());
+        assertThat(nameOnly.statusCode()).isEqualTo(200);
+        assertThat(node(nameOnly).path("name").asString()).isEqualTo("Renamed");
+        assertThat(node(nameOnly).path("judgeCount").asInt()).isEqualTo(7);
+
+        var both = admin.send("PATCH", eventPath, "{\"name\":\"Final\",\"judgeCount\":1}", "application/json", admin.csrf());
+        assertThat(both.statusCode()).isEqualTo(200);
+        assertThat(node(both).path("name").asString()).isEqualTo("Final");
+        assertThat(node(both).path("judgeCount").asInt()).isEqualTo(1);
+        for (String body : new String[]{"{}", "{\"name\":null,\"judgeCount\":null}"}) {
+            var unchanged = admin.send("PATCH", eventPath, body, "application/json", admin.csrf());
+            assertThat(unchanged.statusCode()).isEqualTo(200);
+            assertThat(node(unchanged)).isEqualTo(node(both));
+        }
+        assertThat(node(admin.get(eventPath))).isEqualTo(node(both));
+        assertThat(node(admin.get(path)).path(0)).isEqualTo(node(both));
+    }
+
+    @Test void invalidPatchDoesNotChangeAnyFields() throws Exception {
+        var admin = login(AccountRole.ADMIN);
+        String path = path();
+        var created = admin.send("POST", path, "{\"name\":\"Original\",\"judgeCount\":3}", "application/json", admin.csrf());
+        assertThat(created.statusCode()).isEqualTo(201);
+        String eventPath = path + "/" + node(created).path("eventId").asLong();
+        for (String body : new String[]{
+                "{\"name\":\" \"}",
+                "{\"name\":\"" + "a".repeat(256) + "\"}",
+                "{\"name\":\"bad\\u0000name\"}",
+                "{\"name\":\"Changed\",\"judgeCount\":0}",
+                "{\"name\":\"Changed\",\"judgeCount\":2}",
+                "{\"name\":\"Changed\",\"judgeCount\":-3}",
+                "{\"judgeCount\":\"invalid\"}", "null", "{broken"}) {
+            var rejected = admin.send("PATCH", eventPath, body, "application/json", admin.csrf());
+            assertThat(rejected.statusCode()).as("PATCH %s", body).isEqualTo(400);
+            assertThat(node(rejected).path("code").asString()).isEqualTo("INVALID_INPUT");
+            assertThat(node(admin.get(eventPath))).isEqualTo(node(created));
+        }
+    }
+
     @Test void invalidCreateAndMalformedInputDoNotSave() throws Exception {
         var admin = login(AccountRole.ADMIN);
         String path = path();
         for (String body : new String[]{"{}", "{\"name\":null}", "{\"name\":\" \"}", "{broken", "null",
                 "{\"name\":\"" + "a".repeat(256) + "\"}", "{\"name\":\"bad\\u0000name\"}"}) {
+            if (body.startsWith("{\"name\":")) {
+                body = body.substring(0, body.length() - 1) + ",\"judgeCount\":3}";
+            }
             assertThat(admin.send("POST", path, body, "application/json", admin.csrf()).statusCode()).isEqualTo(400);
         }
         assertThat(node(admin.get(path)).size()).isZero();

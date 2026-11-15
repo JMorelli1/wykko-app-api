@@ -10,6 +10,7 @@ public record EventResponse(
     Long eventId,
     Long tournamentId,
     String name,
+    int judgeCount,
     EventStatus status,
     Long scorekeeperId,
     Instant createdAt
@@ -19,6 +20,7 @@ public record EventResponse(
             event.getId(),
             event.getTournament().getId(),
             event.getName(),
+            event.getJudgeCount(),
             event.getStatus(),
             Objects.isNull(event.getScorekeeper()) ? null : event.getScorekeeper().getId(),
             event.getCreatedAt());

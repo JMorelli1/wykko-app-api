@@ -2,6 +2,7 @@ package com.wykko.wykko_app_api.controller;
 
 import com.wykko.wykko_app_api.model.dto.CreateEventRequest;
 import com.wykko.wykko_app_api.model.dto.EventResponse;
+import com.wykko.wykko_app_api.model.dto.PatchEventRequest;
 import com.wykko.wykko_app_api.service.EventService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,8 +34,8 @@ public class EventController {
         return ResponseEntity.ok().body(events.get(tournamentId, eventId));
     }
     @PatchMapping("/{eventId}")
-    public ResponseEntity<EventResponse> rename(@PathVariable Long tournamentId, @PathVariable Long eventId,
-                                @RequestBody CreateEventRequest request) {
-        return ResponseEntity.ok().body(events.rename(tournamentId, eventId, request));
+    public ResponseEntity<EventResponse> patchEvent(@PathVariable Long tournamentId, @PathVariable Long eventId,
+                                @Valid @RequestBody PatchEventRequest request) {
+        return ResponseEntity.ok().body(events.patchEvent(tournamentId, eventId, request));
     }
 }
