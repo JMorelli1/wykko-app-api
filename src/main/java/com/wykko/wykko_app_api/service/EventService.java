@@ -47,7 +47,7 @@ public class EventService {
         tournament(tournamentId);
         Event event = event(tournamentId, eventId);
         String name = validName(request);
-        event.rename(name);
+        event.setName(name);
         return save(event);
     }
 

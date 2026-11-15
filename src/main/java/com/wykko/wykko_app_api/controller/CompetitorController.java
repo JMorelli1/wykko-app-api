@@ -1,6 +1,6 @@
 package com.wykko.wykko_app_api.controller;
 
-import com.wykko.wykko_app_api.model.dto.CompetitorRequest;
+import com.wykko.wykko_app_api.model.dto.CreateCompetitorRequest;
 import com.wykko.wykko_app_api.model.dto.CompetitorResponse;
 import com.wykko.wykko_app_api.service.CompetitorService;
 
@@ -29,7 +29,7 @@ public class CompetitorController {
     }
 
     @PostMapping
-    public ResponseEntity<CompetitorResponse> create(@PathVariable Long tournamentId, @Valid @RequestBody CompetitorRequest request) {
+    public ResponseEntity<CompetitorResponse> create(@PathVariable Long tournamentId, @Valid @RequestBody CreateCompetitorRequest request) {
         var result = service.create(tournamentId, request);
         return ResponseEntity.created(URI.create("/tournaments/" + tournamentId + "/competitors/" + result.getId()))
                 .body(CompetitorResponse.from(result));
@@ -39,7 +39,7 @@ public class CompetitorController {
     public CompetitorResponse update(
         @PathVariable Long tournamentId,
         @PathVariable Long registrationId,
-        @Valid @RequestBody CompetitorRequest request
+        @Valid @RequestBody CreateCompetitorRequest request
     ) {
         return CompetitorResponse.from(service.update(tournamentId, registrationId, request));
     }

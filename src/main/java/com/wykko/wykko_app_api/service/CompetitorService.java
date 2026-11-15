@@ -3,7 +3,7 @@ package com.wykko.wykko_app_api.service;
 import com.wykko.wykko_app_api.exception.CompetitorNotFoundException;
 import com.wykko.wykko_app_api.exception.CompetitorValidationException;
 import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
-import com.wykko.wykko_app_api.model.dto.CompetitorRequest;
+import com.wykko.wykko_app_api.model.dto.CreateCompetitorRequest;
 import com.wykko.wykko_app_api.model.dto.ValidationApiError.FieldIssue;
 import com.wykko.wykko_app_api.model.entity.Competitor;
 import com.wykko.wykko_app_api.repository.CompetitorRepository;
@@ -37,7 +37,7 @@ public class CompetitorService {
     }
 
     @Transactional
-    public Competitor create(Long tournamentId, CompetitorRequest request) {
+    public Competitor create(Long tournamentId, CreateCompetitorRequest request) {
         var tournament = tournaments.findById(tournamentId).orElseThrow(() -> new TournamentNotFoundException(tournamentId));
         validate(request);
         return registrations.saveAndFlush(
@@ -51,7 +51,7 @@ public class CompetitorService {
     }
 
     @Transactional
-    public Competitor update(Long tournamentId, Long registrationId, CompetitorRequest request) {
+    public Competitor update(Long tournamentId, Long registrationId, CreateCompetitorRequest request) {
         Competitor registration = get(tournamentId, registrationId);
         validate(request);
         registration.setFirstName(request.firstName().strip());
@@ -73,7 +73,7 @@ public class CompetitorService {
         if (!tournaments.existsById(id)) throw new TournamentNotFoundException(id);
     }
 
-    private static void validate(CompetitorRequest input) {
+    private static void validate(CreateCompetitorRequest input) {
         List<FieldIssue> fields = new ArrayList<>();
         if (input == null) {
             fields.add(new FieldIssue("request", "Registration details are required."));

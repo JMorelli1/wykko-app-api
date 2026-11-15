@@ -22,12 +22,14 @@ CREATE TABLE IF NOT EXISTS tournaments (
 
 CREATE TABLE events (
     id BIGSERIAL PRIMARY KEY,
-    tournament_id BIGINT NOT NULL REFERENCES tournaments(id),
+    tournament_id BIGINT NOT NULL,
     name VARCHAR(255) NOT NULL CHECK (btrim(name) <> ''),
-    status VARCHAR(255) NOT NULL DEFAULT 'SETUP' CHECK (status = 'SETUP'),
-    scorekeeper_id BIGINT REFERENCES users(id),
+    status VARCHAR(255) NOT NULL DEFAULT 'SETUP' CHECK (status IN ('SETUP', 'IN_PROGRESS', 'COMPLETE')),
+    scorekeeper_id BIGINT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (id, tournament_id)
+    UNIQUE (id, tournament_id),
+    CONSTRAINT fk_events_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(id),
+    CONSTRAINT fk_events_scorekeeper FOREIGN KEY (scorekeeper_id) REFERENCES users(id)
 );
 
 CREATE TABLE IF NOT EXISTS rings (

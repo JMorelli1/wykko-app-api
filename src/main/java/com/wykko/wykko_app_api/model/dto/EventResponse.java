@@ -1,15 +1,16 @@
 package com.wykko.wykko_app_api.model.dto;
 
 import com.wykko.wykko_app_api.model.entity.Event;
+import com.wykko.wykko_app_api.model.enums.EventStatus;
 
 import java.time.Instant;
 import java.util.Objects;
 
 public record EventResponse(
-    Long id,
+    Long eventId,
     Long tournamentId,
     String name,
-    String status,
+    EventStatus status,
     Long scorekeeperId,
     Instant createdAt
 ) {

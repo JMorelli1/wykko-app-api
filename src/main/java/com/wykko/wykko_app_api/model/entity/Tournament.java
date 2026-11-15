@@ -42,6 +42,10 @@ public class Tournament {
     @OneToMany(mappedBy = "tournament")
     @BatchSize(size = 50)
     private List<Competitor> competitors = new ArrayList<>();
+
+    @OneToMany(mappedBy = "tournament")
+    @BatchSize(size = 50)
+    private List<Event> events = new ArrayList<>();
  
     @Builder
     public Tournament(String name, String venue, Instant startTimestamp) {

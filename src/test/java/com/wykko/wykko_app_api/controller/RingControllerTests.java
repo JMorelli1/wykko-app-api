@@ -56,7 +56,7 @@ class RingControllerTests {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/tournaments/1/rings/7"))
-                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.ringId").value(7))
                 .andExpect(jsonPath("$.name").value("Ring A"))
                 .andExpect(jsonPath("$.location").value("Main hall"))
                 .andExpect(jsonPath("$.tournamentId").value(1))

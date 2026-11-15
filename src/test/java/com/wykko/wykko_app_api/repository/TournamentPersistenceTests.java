@@ -54,7 +54,7 @@ class TournamentPersistenceTests {
         assertThat(created.getCreatedAt()).isNotNull();
  
         assertThat(tournamentService.getTournaments()).singleElement().satisfies(listed -> {
-            assertThat(listed.id()).isEqualTo(created.getId());
+            assertThat(listed.tournamentId()).isEqualTo(created.getId());
             assertThat(listed.name()).isEqualTo("Sunshine Classic");
             assertThat(listed.venue()).isEqualTo("Jinks Middle School");
             assertThat(listed.startTimestamp().toInstant()).isEqualTo(Instant.parse("2026-09-12T15:00:00Z"));

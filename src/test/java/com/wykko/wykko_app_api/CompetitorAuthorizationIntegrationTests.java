@@ -31,7 +31,7 @@ class CompetitorAuthorizationIntegrationTests extends SessionHttpTestSupport {
     }
     private long tournament(Browser admin) throws Exception {
         return node(admin.send("POST", "/tournaments", TOURNAMENT, "application/json", admin.csrf()))
-                .path("id").asLong();
+                .path("tournamentId").asLong();
     }
     private HttpResponse<String> send(Browser b, String method, String path, String body) throws Exception {
         return b.send(method, path, body, "application/json", b.csrf());

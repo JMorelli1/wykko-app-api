@@ -20,7 +20,7 @@ public class EventController {
     @PostMapping
     public ResponseEntity<EventResponse> create(@PathVariable Long tournamentId, @Valid @RequestBody CreateEventRequest request) {
         EventResponse saved = events.create(tournamentId, request);
-        return ResponseEntity.created(URI.create("/tournaments/" + tournamentId + "/events/" + saved.id())).body(saved);
+        return ResponseEntity.created(URI.create("/tournaments/" + tournamentId + "/events/" + saved.eventId())).body(saved);
     }
 
     @GetMapping

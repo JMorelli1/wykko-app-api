@@ -53,14 +53,14 @@ class RingIntegrationTests extends SessionHttpTestSupport {
         var response = post(admin, "/tournaments", json.writeValueAsString(Map.of(
                 "name", name, "venue", "Main hall", "startTimestamp", "2026-12-01T10:00:00Z")));
         assertThat(response.statusCode()).isEqualTo(201);
-        return node(response).path("id").asLong();
+        return node(response).path("tournamentId").asLong();
     }
 
     private JsonNode createRing(Browser admin, long tournamentId, String name, String location) throws Exception {
         var response = post(admin, "/tournaments/" + tournamentId + "/rings",
                 json.writeValueAsString(Map.of("name", name, "location", location)));
         assertThat(response.statusCode()).isEqualTo(201);
-        assertThat(node(response).path("id").asLong()).isPositive();
+        assertThat(node(response).path("ringId").asLong()).isPositive();
         assertThat(node(response).path("name").asString()).isEqualTo(name);
         assertThat(node(response).path("location").asString()).isEqualTo(location);
         assertThat(node(response).path("tournamentId").asLong()).isEqualTo(tournamentId);
@@ -123,7 +123,7 @@ class RingIntegrationTests extends SessionHttpTestSupport {
         long tid = tournament(admin, "Optional location");
         var created = post(admin, "/tournaments/" + tid + "/rings", body);
         assertThat(created.statusCode()).isEqualTo(201);
-        long id = node(created).path("id").asLong();
+        long id = node(created).path("ringId").asLong();
         var retrieved = admin.get("/tournaments/" + tid + "/rings/" + id);
         assertThat(retrieved.statusCode()).isEqualTo(200);
         assertThat(node(retrieved)).isEqualTo(node(created));
@@ -162,12 +162,12 @@ class RingIntegrationTests extends SessionHttpTestSupport {
         Browser admin = administrator();
         long tid = tournament(admin, "Boundary values");
         JsonNode ring = createRing(admin, tid, "n".repeat(255), "l".repeat(255));
-        var retrieved = admin.get("/tournaments/" + tid + "/rings/" + ring.path("id").asLong());
+        var retrieved = admin.get("/tournaments/" + tid + "/rings/" + ring.path("ringId").asLong());
 
         assertThat(retrieved.statusCode()).isEqualTo(200);
         assertThat(node(retrieved)).isEqualTo(ring);
         assertThat(rings.count()).isEqualTo(1);
-        var saved = rings.findById(ring.path("id").asLong()).orElseThrow();
+        var saved = rings.findById(ring.path("ringId").asLong()).orElseThrow();
         assertThat(saved.getName()).isEqualTo("n".repeat(255));
         assertThat(saved.getLocation()).isEqualTo("l".repeat(255));
         assertThat(saved.getCreatedAt()).isNotNull();
@@ -192,8 +192,8 @@ class RingIntegrationTests extends SessionHttpTestSupport {
         assertThat(children(node(emptyList))).isEmpty();
 
         for (String path : List.of(
-                "/tournaments/" + first + "/rings/" + secondRing.path("id").asLong(),
-                "/tournaments/" + second + "/rings/" + firstRing.path("id").asLong(),
+                "/tournaments/" + first + "/rings/" + secondRing.path("ringId").asLong(),
+                "/tournaments/" + second + "/rings/" + firstRing.path("ringId").asLong(),
                 "/tournaments/" + first + "/rings/" + Long.MAX_VALUE)) {
             var response = admin.get(path);
             assertThat(response.statusCode()).isEqualTo(404);
@@ -236,11 +236,11 @@ class RingIntegrationTests extends SessionHttpTestSupport {
         assertThat(node(list).isArray()).isTrue();
         assertThat(children(node(list))).hasSize(3);
         for (JsonNode listed : node(list)) {
-            long tid = listed.path("id").asLong();
+            long tid = listed.path("tournamentId").asLong();
             assertThat(expectedRings).containsKey(tid);
             var detail = admin.get("/tournaments/" + tid);
             assertThat(detail.statusCode()).isEqualTo(200);
-            for (String field : List.of("id", "name", "venue", "startTimestamp")) {
+            for (String field : List.of("tournamentId", "name", "venue", "startTimestamp")) {
                 assertThat(node(detail).path(field)).isEqualTo(listed.path(field));
             }
             for (JsonNode response : List.of(listed, node(detail))) {

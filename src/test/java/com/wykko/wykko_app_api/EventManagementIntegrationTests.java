@@ -35,7 +35,7 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         assertThat(original.path("status").asString()).isEqualTo("SETUP");
         assertThat(original.path("scorekeeperId").isNull()).isTrue();
         assertThat(original.path("createdAt").asString()).isNotBlank();
-        String eventPath = path + "/" + original.path("id").asLong();
+        String eventPath = path + "/" + original.path("eventId").asLong();
         assertThat(created.headers().firstValue("Location")).contains(eventPath);
         assertThat(node(admin.get(path)).size()).isEqualTo(1);
         var other = login(AccountRole.ADMIN);
@@ -43,13 +43,13 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
                 "{\"name\":\"New name\",\"status\":\"POSTED\",\"scorekeeperId\":123}", "application/json", other.csrf());
         assertThat(renamed.statusCode()).isEqualTo(200);
         var updated = node(renamed);
-        for (String field : new String[]{"id", "tournamentId", "createdAt", "status", "scorekeeperId"}) {
+        for (String field : new String[]{"eventId", "tournamentId", "createdAt", "status", "scorekeeperId"}) {
             assertThat(updated.path(field)).isEqualTo(original.path(field));
         }
         assertThat(updated.path("name").asString()).isEqualTo("New name");
         assertThat(other.send("PATCH", eventPath, "{\"name\":\"  \"}", "application/json", other.csrf()).statusCode()).isEqualTo(400);
         assertThat(node(other.get(eventPath)).path("name").asString()).isEqualTo("New name");
-        assertThat(other.get(path() + "/" + original.path("id").asLong()).statusCode()).isEqualTo(404);
+        assertThat(other.get(path() + "/" + original.path("eventId").asLong()).statusCode()).isEqualTo(404);
         assertThat(other.get("/tournaments/9223372036854775807/events").statusCode()).isEqualTo(404);
         assertThat(other.send("DELETE", eventPath, null, null, other.csrf()).statusCode()).isEqualTo(403);
     }
@@ -57,7 +57,7 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         String path = path();
         var admin = login(AccountRole.ADMIN);
         var created = admin.send("POST", path, "{\"name\":\"Original\"}", "application/json", admin.csrf());
-        String eventPath = path + "/" + node(created).path("id").asLong();
+        String eventPath = path + "/" + node(created).path("eventId").asLong();
         for (var actor : new Browser[]{login(AccountRole.SCOREKEEPER), browser()}) {
             int denied = actor.get(path).statusCode();
             assertThat(denied).isIn(401, 403);

@@ -69,7 +69,7 @@ class TournamentControllerTests {
                         .content(json("Sunshine Classic", "Jinks Middle School", "2026-09-12T10:00:00-05:00")))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/tournaments/7"))
-                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.tournamentId").value(7))
                 .andExpect(jsonPath("$.name").value("Sunshine Classic"))
                 .andExpect(jsonPath("$.venue").value("Jinks Middle School"))
                 .andExpect(jsonPath("$.startTimestamp").value("2026-09-12T15:00:00Z"));
@@ -92,7 +92,7 @@ class TournamentControllerTests {
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.fields[0].field").value("name"))
                 .andExpect(jsonPath("$.fields[0].message").value("name is required"))
-                .andExpect(jsonPath("$.id").doesNotExist());
+                .andExpect(jsonPath("$.tournamentId").doesNotExist());
     }
  
     @Test
@@ -113,7 +113,7 @@ class TournamentControllerTests {
                         .content(json("Name", "Venue", "2026-09-12T10:00:00-05:00")))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("TOURNAMENT_SAVE_FAILED"))
-                .andExpect(jsonPath("$.id").doesNotExist())
+                .andExpect(jsonPath("$.tournamentId").doesNotExist())
                 .andExpect(header().doesNotExist("Location"));
     }
  
@@ -128,7 +128,7 @@ class TournamentControllerTests {
         mockMvc.perform(get("/tournaments"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].id").value(2))
+                .andExpect(jsonPath("$[0].tournamentId").value(2))
                 .andExpect(jsonPath("$[0].name").value("Southern Region Open"))
                 .andExpect(jsonPath("$[0].venue").value("Dothan, AL"))
                 .andExpect(jsonPath("$[0].startTimestamp").value("2026-11-14T15:00:00Z"))
@@ -154,7 +154,7 @@ class TournamentControllerTests {
  
         mockMvc.perform(get("/tournaments/7"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.tournamentId").value(7))
                 .andExpect(jsonPath("$.name").value("Sunshine Classic"))
                 .andExpect(jsonPath("$.venue").value("Jinks Middle School"))
                 .andExpect(jsonPath("$.startTimestamp").value("2026-09-12T15:00:00Z"));

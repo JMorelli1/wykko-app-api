@@ -1,6 +1,6 @@
 package com.wykko.wykko_app_api.annotation;
 
-import com.wykko.wykko_app_api.model.dto.CompetitorRequest;
+import com.wykko.wykko_app_api.model.dto.CreateCompetitorRequest;
 import com.wykko.wykko_app_api.model.dto.CreateRingRequest;
 import com.wykko.wykko_app_api.model.dto.CreateTournamentRequest;
 import jakarta.validation.Validation;
@@ -58,8 +58,8 @@ class NoNullCharTests {
                 Arguments.of(new CreateRingRequest("Ring", "Hall\0"), "location"),
                 Arguments.of(new CreateTournamentRequest("Open\0", "Hall", "2026-12-01T10:00:00Z"), "name"),
                 Arguments.of(new CreateTournamentRequest("Open", "Hall\0", "2026-12-01T10:00:00Z"), "venue"),
-                Arguments.of(new CompetitorRequest("Taylor\0", "Chen"), "firstName"),
-                Arguments.of(new CompetitorRequest("Taylor", "Chen\0"), "lastName"));
+                Arguments.of(new CreateCompetitorRequest("Taylor\0", "Chen"), "firstName"),
+                Arguments.of(new CreateCompetitorRequest("Taylor", "Chen\0"), "lastName"));
     }
 
     @ParameterizedTest
