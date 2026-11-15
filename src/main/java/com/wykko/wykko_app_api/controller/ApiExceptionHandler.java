@@ -17,11 +17,8 @@ import java.util.Comparator;
 @Slf4j
 @RestControllerAdvice
 public class ApiExceptionHandler {
-    @ExceptionHandler(com.wykko.wykko_app_api.exception.EventApiException.class)
-    ResponseEntity<ApiError> eventError(com.wykko.wykko_app_api.exception.EventApiException exception) {
-        return ResponseEntity.status(exception.getStatus()).body(new ApiError(exception.getCode(), exception.getMessage()));
-    }
-    
+
+    // Handles @Valid json deserializer constraints and field mappings
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ValidationApiError> invalidFields(MethodArgumentNotValidException exception) {
         var fields = exception.getBindingResult().getFieldErrors().stream()
@@ -33,6 +30,8 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(new ValidationApiError(
                 "INVALID_INPUT", "One or more fields are invalid", fields));
     }
+
+    // Handlers for authentication and user account services
 
     @ExceptionHandler(UserAccountCreationException.class)
     ResponseEntity<ApiError> invalidInput(UserAccountCreationException exception) {
@@ -51,6 +50,8 @@ public class ApiExceptionHandler {
         log.warn("Duplicate email: {}", exception.getMessage(), exception);
         return ResponseEntity.status(409).body(new ApiError("EMAIL_EXISTS", "An account with that email already exists"));
     }
+
+    // Handlers for competitor services
  
     @ExceptionHandler(com.wykko.wykko_app_api.exception.CompetitorValidationException.class)
     ResponseEntity<ValidationApiError> invalidCompetitor(com.wykko.wykko_app_api.exception.CompetitorValidationException ex) {
@@ -112,6 +113,14 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiError> ringSaveFailed(RingSaveException exception) {
         log.error("Ring save failed: {}", exception.getMessage(), exception);
         return ResponseEntity.internalServerError().body(new ApiError("RING_SAVE_FAILED", "The ring could not be saved"));
+    }
+
+    // Handlers for event services
+
+    @ExceptionHandler(EventApiException.class)
+    ResponseEntity<ApiError> eventError(EventApiException exception) {
+        log.error(exception.getMessage(), exception);
+        return ResponseEntity.status(exception.getStatus()).body(new ApiError(exception.getCode(), exception.getMessage()));
     }
 
     // Catch all handler for unexcepted errors

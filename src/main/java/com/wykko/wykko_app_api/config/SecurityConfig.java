@@ -78,7 +78,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/events", "/tournaments/*/events/*").hasAuthority("tournaments:manage")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/events").hasAuthority("tournaments:manage")
                         .requestMatchers(HttpMethod.PATCH, "/tournaments/*/events/*").hasAuthority("tournaments:manage")
-                        .requestMatchers(HttpMethod.GET, "/tournaments/*/rings", "/rings/*").hasAuthority("rings:read")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/rings", "/tournaments/*/rings/*").hasAuthority("rings:read")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/rings").hasAuthority("rings:manage")
                         .anyRequest().denyAll())

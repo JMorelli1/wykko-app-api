@@ -2,7 +2,7 @@ package com.wykko.wykko_app_api.service;
 
 import com.wykko.wykko_app_api.exception.EventApiException;
 import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
-import com.wykko.wykko_app_api.model.dto.EventNameRequest;
+import com.wykko.wykko_app_api.model.dto.CreateEventRequest;
 import com.wykko.wykko_app_api.model.entity.Event;
 import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.repository.EventRepository;
@@ -23,19 +23,19 @@ class EventServiceTests {
     @Test void invalidRenameDoesNotMutateOrSave() {
         Event event = new Event(tournament, "Original");
         when(events.findByIdAndTournamentId(2L, 1L)).thenReturn(Optional.of(event));
-        assertThatThrownBy(() -> service.rename(1L, 2L, new EventNameRequest(" "))).isInstanceOf(EventApiException.class);
+        assertThatThrownBy(() -> service.rename(1L, 2L, new CreateEventRequest(" "))).isInstanceOf(EventApiException.class);
         assertThat(event.getName()).isEqualTo("Original");
         verify(events, never()).saveAndFlush(any());
     }
     @Test void foreignEventCannotBeRenamed() {
         when(events.findByIdAndTournamentId(2L, 1L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.rename(1L, 2L, new EventNameRequest("New")))
+        assertThatThrownBy(() -> service.rename(1L, 2L, new CreateEventRequest("New")))
                 .isInstanceOfSatisfying(EventApiException.class, ex -> assertThat(ex.getStatus()).isEqualTo(404));
         verify(events, never()).saveAndFlush(any());
     }
     @Test void databaseFailureHasAnEventSpecificError() {
         when(events.saveAndFlush(any())).thenThrow(new DataAccessResourceFailureException("offline"));
-        assertThatThrownBy(() -> service.create(1L, new EventNameRequest("Name")))
+        assertThatThrownBy(() -> service.create(1L, new CreateEventRequest("Name")))
                 .isInstanceOfSatisfying(EventApiException.class, ex -> {
                     assertThat(ex.getStatus()).isEqualTo(500);
                     assertThat(ex.getCode()).isEqualTo("EVENT_SAVE_FAILED");

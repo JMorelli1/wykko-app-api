@@ -2,8 +2,6 @@ package com.wykko.wykko_app_api.service;
 
 import java.util.List;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,23 +16,24 @@ import com.wykko.wykko_app_api.repository.RingRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j 
 @Service 
 @RequiredArgsConstructor()
 public class RingService {
-    private static Logger logger = LoggerFactory.getLogger(RingService.class);
     private final RingRepository ringRepository;
     private final TournamentRepository tournamentRepository;
     
     @Transactional(readOnly = true)
     public List<Ring> getRingList(Long tournamentId) {
-        tournamentRepository.findById(tournamentId).orElseThrow(() -> new TournamentNotFoundException(tournamentId));
+        requireTournament(tournamentId);
         return ringRepository.findAllByTournamentId(tournamentId);
     }
 
     @Transactional(readOnly = true)
     public Ring getRing(Long tournamentId, Long id) {
-        tournamentRepository.findById(tournamentId).orElseThrow(() -> new TournamentNotFoundException(tournamentId));
+        requireTournament(tournamentId);
         return ringRepository.findByTournamentIdAndId(tournamentId, id).orElseThrow(() -> new RingNotFoundException(id));
     }
     
@@ -50,8 +49,12 @@ public class RingService {
         try{
             return ringRepository.save(newRing);
         } catch (DataIntegrityViolationException e){
-            logger.error("Could not save ring {}", ringRequest.toString(), e);
+            log.error("Could not save ring {}", ringRequest.toString(), e);
             throw new RingSaveException(e.getMessage(), e);
         }
+    }
+
+    private void requireTournament(Long id) {
+        if (!tournamentRepository.existsById(id)) throw new TournamentNotFoundException(id);
     }
 }

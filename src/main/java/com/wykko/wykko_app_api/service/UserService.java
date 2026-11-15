@@ -15,18 +15,14 @@ import com.wykko.wykko_app_api.repository.UserRepository;
 import com.wykko.wykko_app_api.security.DemoAccounts;
 
 import jakarta.validation.Validator;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor 
 public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder encoder;
     private final Validator validator;
-
-    public UserService(UserRepository userRepository, PasswordEncoder encoder, Validator validator) {
-        this.userRepository = userRepository;
-        this.encoder = encoder;
-        this.validator = validator;
-    }
 
     public List<User> getUsers() { return userRepository.findAll(); }
 
