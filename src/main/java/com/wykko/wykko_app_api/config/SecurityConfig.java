@@ -80,6 +80,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/tournaments/*/events/*").hasAuthority("tournaments:manage")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/rings", "/tournaments/*/rings/*").hasAuthority("rings:read")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/rings").hasAuthority("rings:manage")
+                        .requestMatchers(HttpMethod.PATCH, "/tournaments/*/rings/*").hasAuthority("rings:manage")
+                        .requestMatchers(HttpMethod.DELETE, "/tournaments/*/rings/*").hasAuthority("rings:manage")
                         .anyRequest().denyAll())
                 .httpBasic(basic -> basic.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))

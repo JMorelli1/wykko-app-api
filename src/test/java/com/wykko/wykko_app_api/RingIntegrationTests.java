@@ -252,6 +252,117 @@ class RingIntegrationTests extends SessionHttpTestSupport {
         }
     }
 
+    private HttpResponse<String> mutate(Browser browser, String method, String path, String body) throws Exception {
+        return browser.send(method, path, body, "application/json", browser.csrf());
+    }
+
+    @Test
+    void patchAndDeletePersistWithinTheSelectedTournament() throws Exception {
+        Browser admin = administrator();
+        long tid = tournament(admin, "Ring changes"), other = tournament(admin, "Other");
+        long id = createRing(admin, tid, "Original", "Hall").path("ringId").asLong();
+        String path = "/tournaments/" + tid + "/rings/" + id;
+        String foreignPath = "/tournaments/" + other + "/rings/" + id;
+        var createdAt = rings.findById(id).orElseThrow().getCreatedAt();
+
+        for (String method : List.of("PATCH", "DELETE")) {
+            var rejected = mutate(admin, method, foreignPath, method.equals("PATCH") ? "{\"name\":\"Wrong\"}" : null);
+            assertThat(rejected.statusCode()).isEqualTo(404);
+            assertThat(node(rejected).path("code").asString()).isEqualTo("RING_NOT_FOUND");
+        }
+        assertThat(rings.findById(id).orElseThrow().getName()).isEqualTo("Original");
+
+        var changed = mutate(admin, "PATCH", path, "{\"name\":\"New\"}");
+        assertThat(changed.statusCode()).isEqualTo(200);
+        assertThat(node(changed).path("name").asString()).isEqualTo("New");
+        assertThat(node(changed).path("location").asString()).isEqualTo("Hall");
+        changed = mutate(admin, "PATCH", path, "{\"location\":\"North\"}");
+        assertThat(changed.statusCode()).isEqualTo(200);
+        assertThat(node(changed).path("name").asString()).isEqualTo("New");
+        assertThat(node(changed).path("location").asString()).isEqualTo("North");
+        for (String body : List.of("{}", "{\"name\":null,\"location\":null}")) {
+            var unchanged = mutate(admin, "PATCH", path, body);
+            assertThat(unchanged.statusCode()).isEqualTo(200);
+            assertThat(node(unchanged)).isEqualTo(node(changed));
+        }
+        assertThat(node(admin.get(path))).isEqualTo(node(changed));
+        var saved = rings.findById(id).orElseThrow();
+        assertThat(saved.getName()).isEqualTo("New");
+        assertThat(saved.getLocation()).isEqualTo("North");
+        assertThat(saved.getCreatedAt()).isEqualTo(createdAt);
+
+        var deleted = mutate(admin, "DELETE", path, null);
+        assertThat(deleted.statusCode()).isEqualTo(204);
+        assertThat(deleted.body()).isEmpty();
+        assertThat(rings.existsById(id)).isFalse();
+        assertThat(admin.get(path).statusCode()).isEqualTo(404);
+        assertThat(mutate(admin, "DELETE", path, null).statusCode()).isEqualTo(404);
+        assertThat(children(node(admin.get("/tournaments/" + tid + "/rings")))).isEmpty();
+    }
+
+    @Test
+    void invalidPatchLeavesPersistedFieldsUnchangedAndBoundaryValuesAreAccepted() throws Exception {
+        Browser admin = administrator();
+        long tid = tournament(admin, "Patch validation");
+        long id = createRing(admin, tid, "Original", "Hall").path("ringId").asLong();
+        String path = "/tournaments/" + tid + "/rings/" + id;
+        var rejected = mutate(admin, "PATCH", path,
+                json.writeValueAsString(Map.of("name", "Changed", "location", "x".repeat(256))));
+        assertThat(rejected.statusCode()).isEqualTo(400);
+        assertThat(node(rejected).path("code").asString()).isEqualTo("INVALID_INPUT");
+        var unchanged = rings.findById(id).orElseThrow();
+        assertThat(unchanged.getName()).isEqualTo("Original");
+        assertThat(unchanged.getLocation()).isEqualTo("Hall");
+
+        var changed = mutate(admin, "PATCH", path,
+                json.writeValueAsString(Map.of("name", "n".repeat(255), "location", "l".repeat(255))));
+        assertThat(changed.statusCode()).isEqualTo(200);
+        var saved = rings.findById(id).orElseThrow();
+        assertThat(saved.getName()).isEqualTo("n".repeat(255));
+        assertThat(saved.getLocation()).isEqualTo("l".repeat(255));
+    }
+
+    @Test
+    void mutationsRequireManagementPermissionAndCsrf() throws Exception {
+        Browser admin = administrator();
+        long tid = tournament(admin, "Protected ring");
+        long id = createRing(admin, tid, "Original", "Hall").path("ringId").asLong();
+        String path = "/tournaments/" + tid + "/rings/" + id;
+        var scorekeeperAccount = account(AccountRole.SCOREKEEPER);
+        Browser scorekeeper = browser();
+        assertThat(scorekeeper.login(scorekeeperAccount.getEmail(), PASSWORD, scorekeeper.csrf()).statusCode()).isEqualTo(200);
+        Browser anonymous = browser();
+
+        for (String method : List.of("PATCH", "DELETE")) {
+            String body = method.equals("PATCH") ? "{\"name\":\"Blocked\"}" : null;
+            var forbidden = mutate(scorekeeper, method, path, body);
+            assertThat(forbidden.statusCode()).isEqualTo(403);
+            assertThat(node(forbidden).path("code").asString()).isEqualTo("FORBIDDEN");
+            var unauthenticated = mutate(anonymous, method, path, body);
+            assertThat(unauthenticated.statusCode()).isEqualTo(401);
+            assertThat(node(unauthenticated).path("code").asString()).isEqualTo("UNAUTHENTICATED");
+            var missingCsrf = admin.send(method, path, body, "application/json", null);
+            assertThat(missingCsrf.statusCode()).isEqualTo(403);
+            assertThat(node(missingCsrf).path("code").asString()).isEqualTo("INVALID_CSRF");
+        }
+        assertThat(rings.findById(id).orElseThrow().getName()).isEqualTo("Original");
+    }
+
+    @Test
+    void mutationsReturnNotFoundForUnknownTournamentOrRing() throws Exception {
+        Browser admin = administrator();
+        long tid = tournament(admin, "Missing ring");
+        for (String method : List.of("PATCH", "DELETE")) {
+            for (long tournamentId : List.of(tid, Long.MAX_VALUE)) {
+                String path = "/tournaments/" + tournamentId + "/rings/" + Long.MAX_VALUE;
+                var response = mutate(admin, method, path, method.equals("PATCH") ? "{}" : null);
+                assertThat(response.statusCode()).isEqualTo(404);
+                assertThat(node(response).path("code").asString()).isEqualTo(
+                        tournamentId == tid ? "RING_NOT_FOUND" : "TOURNAMENT_NOT_FOUND");
+            }
+        }
+    }
+
     private static List<JsonNode> children(JsonNode array) {
         List<JsonNode> nodes = new ArrayList<>();
         array.forEach(nodes::add);

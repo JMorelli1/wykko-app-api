@@ -115,6 +115,12 @@ public class ApiExceptionHandler {
         return ResponseEntity.internalServerError().body(new ApiError("RING_SAVE_FAILED", "The ring could not be saved"));
     }
 
+    @ExceptionHandler(RingDeleteException.class)
+    ResponseEntity<ApiError> ringDeleteFailed(RingDeleteException exception) {
+        log.error("Ring delete failed", exception);
+        return ResponseEntity.internalServerError().body(new ApiError("RING_DELETE_FAILED", "The ring could not be deleted"));
+    }
+
     // Handlers for event services
 
     @ExceptionHandler(EventApiException.class)

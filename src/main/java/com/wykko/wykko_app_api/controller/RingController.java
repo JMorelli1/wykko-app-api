@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.wykko.wykko_app_api.model.dto.CreateRingRequest;
+import com.wykko.wykko_app_api.model.dto.PatchRingRequest;
 import com.wykko.wykko_app_api.model.dto.RingResponse;
 import com.wykko.wykko_app_api.model.entity.Ring;
 import com.wykko.wykko_app_api.service.RingService;
@@ -30,6 +31,18 @@ public class RingController {
         return ResponseEntity.ok(RingResponse.from(ringService.getRing(tournamentId, ringId)));
     }
  
+    @PatchMapping("/{ringId}")
+    public ResponseEntity<RingResponse> patchRing(@PathVariable Long tournamentId, @PathVariable Long ringId,
+                                                 @Valid @RequestBody PatchRingRequest request) {
+        return ResponseEntity.ok(RingResponse.from(ringService.patchRing(tournamentId, ringId, request)));
+    }
+
+    @DeleteMapping("/{ringId}")
+    public ResponseEntity<Void> deleteRing(@PathVariable Long tournamentId, @PathVariable Long ringId) {
+        ringService.deleteRing(tournamentId, ringId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping
     public ResponseEntity<RingResponse> createTournament(@PathVariable Long tournamentId, @Valid @RequestBody CreateRingRequest request) {
         Ring saved = ringService.createRing(tournamentId, request);

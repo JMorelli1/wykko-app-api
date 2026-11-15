@@ -3,13 +3,16 @@ package com.wykko.wykko_app_api.service;
 import java.util.List;
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.wykko.wykko_app_api.exception.RingNotFoundException;
+import com.wykko.wykko_app_api.exception.RingDeleteException;
 import com.wykko.wykko_app_api.exception.RingSaveException;
 import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateRingRequest;
+import com.wykko.wykko_app_api.model.dto.PatchRingRequest;
 import com.wykko.wykko_app_api.model.entity.Ring;
 import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.repository.RingRepository;
@@ -51,6 +54,31 @@ public class RingService {
         } catch (DataIntegrityViolationException e){
             log.error("Could not save ring {}", ringRequest.toString(), e);
             throw new RingSaveException(e.getMessage(), e);
+        }
+    }
+
+    @Transactional
+    public Ring patchRing(Long tournamentId, Long ringId, PatchRingRequest request) {
+        Ring ring = getRing(tournamentId, ringId);
+        if (request.name() != null) ring.setName(request.name());
+        if (request.location() != null) ring.setLocation(request.location());
+        try {
+            return ringRepository.saveAndFlush(ring);
+        } catch (DataAccessException ex) {
+            log.error("Could not save ring {} in tournament {}", ringId, tournamentId, ex);
+            throw new RingSaveException("The ring could not be saved", ex);
+        }
+    }
+
+    @Transactional
+    public void deleteRing(Long tournamentId, Long ringId) {
+        Ring ring = getRing(tournamentId, ringId);
+        try {
+            ringRepository.delete(ring);
+            ringRepository.flush();
+        } catch (DataAccessException ex) {
+            log.error("Could not delete ring {} in tournament {}", ringId, tournamentId, ex);
+            throw new RingDeleteException(ex);
         }
     }
 
