@@ -26,9 +26,9 @@ CREATE TABLE events (
     name VARCHAR(255) NOT NULL CHECK (btrim(name) <> ''),
     status VARCHAR(255) NOT NULL DEFAULT 'SETUP' CHECK (status = 'SETUP'),
     scorekeeper_id BIGINT REFERENCES users(id),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (id, tournament_id)
 );
-CREATE INDEX events_tournament_id_idx ON events(tournament_id);
 
 CREATE TABLE IF NOT EXISTS rings (
    id BIGSERIAL PRIMARY KEY,
@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS competitors (
     first_name VARCHAR(100) NOT NULL,
     last_name VARCHAR(100) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (id, tournament_id),
     CONSTRAINT competitor_first_name_not_blank CHECK (btrim(first_name) <> ''),
     CONSTRAINT competitor_last_name_not_blank CHECK (btrim(last_name) <> ''),
     CONSTRAINT fk_competitors_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE RESTRICT
