@@ -3,6 +3,7 @@ package com.wykko.wykko_app_api.service;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import com.wykko.wykko_app_api.exception.UserAccountCreationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -14,18 +15,14 @@ import com.wykko.wykko_app_api.repository.UserRepository;
 import com.wykko.wykko_app_api.security.DemoAccounts;
 
 import jakarta.validation.Validator;
+import lombok.RequiredArgsConstructor;
 
 @Service
+@RequiredArgsConstructor 
 public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder encoder;
     private final Validator validator;
-
-    public UserService(UserRepository userRepository, PasswordEncoder encoder, Validator validator) {
-        this.userRepository = userRepository;
-        this.encoder = encoder;
-        this.validator = validator;
-    }
 
     public List<User> getUsers() { return userRepository.findAll(); }
 
@@ -36,7 +33,7 @@ public class UserService {
                 || !validateNoNullCharacters(List.of(request.firstName(), request.lastName(), request.email()))
                 || !validPassword(request.initialPassword()) 
                 || DemoAccounts.EMAILS.contains(request.email())) {
-            throw new IllegalArgumentException("Invalid account fields or password");
+            throw new UserAccountCreationException("Invalid account fields or password");
         }
 
         if (userRepository.findByEmail(request.email()).isPresent()) {

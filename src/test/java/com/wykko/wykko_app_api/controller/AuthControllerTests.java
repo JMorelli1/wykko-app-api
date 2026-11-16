@@ -32,7 +32,7 @@ class AuthControllerTests extends SessionHttpTestSupport {
             assertThat(value).doesNotContain("Secure", "Domain=");
         });
         assertThat(node(login).path("accountRole").asString()).isEqualTo("admin");
-        assertThat(node(login).path("permissions")).hasSize(5);
+        assertThat(node(login).path("permissions")).hasSize(AccountRole.SCOREKEEPER.getPermissions().size() + 1);
         assertThat(node(login).path("permissions").toString()).contains("competitors:manage");
         assertThat(node(login).path("expiresAt").asString()).isEqualTo(clock.instant().plus(Duration.ofHours(8)).toString());
         assertThat(login.body()).doesNotContain(PASSWORD, account.getPasswordHash(), "password");

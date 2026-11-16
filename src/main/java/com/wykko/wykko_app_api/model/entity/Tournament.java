@@ -1,18 +1,16 @@
 package com.wykko.wykko_app_api.model.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.BatchSize;
  
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
  
 @Entity
 @Table(name = "tournaments")
@@ -37,6 +35,17 @@ public class Tournament {
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
+
+    @OneToMany (mappedBy = "tournament")
+    private List<Ring> rings = new ArrayList<>();
+
+    @OneToMany(mappedBy = "tournament")
+    @BatchSize(size = 50)
+    private List<Competitor> competitors = new ArrayList<>();
+
+    @OneToMany(mappedBy = "tournament")
+    @BatchSize(size = 50)
+    private List<Event> events = new ArrayList<>();
  
     @Builder
     public Tournament(String name, String venue, Instant startTimestamp) {

@@ -4,6 +4,7 @@ import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.exception.TournamentSaveException;
 import com.wykko.wykko_app_api.exception.TournamentValidationException;
 import com.wykko.wykko_app_api.model.dto.CreateTournamentRequest;
+import com.wykko.wykko_app_api.model.dto.TournamentResponse;
 import com.wykko.wykko_app_api.model.dto.ValidationApiError.FieldIssue;
 import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.service.TournamentService;
@@ -68,7 +69,7 @@ class TournamentControllerTests {
                         .content(json("Sunshine Classic", "Jinks Middle School", "2026-09-12T10:00:00-05:00")))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/tournaments/7"))
-                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.tournamentId").value(7))
                 .andExpect(jsonPath("$.name").value("Sunshine Classic"))
                 .andExpect(jsonPath("$.venue").value("Jinks Middle School"))
                 .andExpect(jsonPath("$.startTimestamp").value("2026-09-12T15:00:00Z"));
@@ -91,7 +92,7 @@ class TournamentControllerTests {
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
                 .andExpect(jsonPath("$.fields[0].field").value("name"))
                 .andExpect(jsonPath("$.fields[0].message").value("name is required"))
-                .andExpect(jsonPath("$.id").doesNotExist());
+                .andExpect(jsonPath("$.tournamentId").doesNotExist());
     }
  
     @Test
@@ -112,7 +113,7 @@ class TournamentControllerTests {
                         .content(json("Name", "Venue", "2026-09-12T10:00:00-05:00")))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("TOURNAMENT_SAVE_FAILED"))
-                .andExpect(jsonPath("$.id").doesNotExist())
+                .andExpect(jsonPath("$.tournamentId").doesNotExist())
                 .andExpect(header().doesNotExist("Location"));
     }
  
@@ -121,17 +122,19 @@ class TournamentControllerTests {
     @Test
     void getTournamentsReturnsSavedTournaments() throws Exception {
         when(tournamentService.getTournaments()).thenReturn(List.of(
-                tournament(2L, "Southern Region Open", "Dothan, AL", "2026-11-14T15:00:00Z"),
-                tournament(1L, "Sunshine Classic", "Panama City, FL", "2026-09-12T15:00:00Z")));
+                TournamentResponse.from(tournament(2L, "Southern Region Open", "Dothan, AL", "2026-11-14T15:00:00Z")),
+                TournamentResponse.from(tournament(1L, "Sunshine Classic", "Panama City, FL", "2026-09-12T15:00:00Z"))));
  
         mockMvc.perform(get("/tournaments"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].id").value(2))
+                .andExpect(jsonPath("$[0].tournamentId").value(2))
                 .andExpect(jsonPath("$[0].name").value("Southern Region Open"))
                 .andExpect(jsonPath("$[0].venue").value("Dothan, AL"))
                 .andExpect(jsonPath("$[0].startTimestamp").value("2026-11-14T15:00:00Z"))
-                .andExpect(jsonPath("$[1].name").value("Sunshine Classic"));
+                .andExpect(jsonPath("$[1].name").value("Sunshine Classic"))
+                .andExpect(jsonPath("$[0].rings").isEmpty())
+                .andExpect(jsonPath("$[0].competitors").isEmpty());
     }
  
     @Test
@@ -147,11 +150,11 @@ class TournamentControllerTests {
     @Test
     void getTournamentReturnsTheSelectedTournament() throws Exception {
         when(tournamentService.getTournament(7L))
-                .thenReturn(tournament(7L, "Sunshine Classic", "Jinks Middle School", "2026-09-12T15:00:00Z"));
+                .thenReturn(TournamentResponse.from(tournament(7L, "Sunshine Classic", "Jinks Middle School", "2026-09-12T15:00:00Z")));
  
         mockMvc.perform(get("/tournaments/7"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.tournamentId").value(7))
                 .andExpect(jsonPath("$.name").value("Sunshine Classic"))
                 .andExpect(jsonPath("$.venue").value("Jinks Middle School"))
                 .andExpect(jsonPath("$.startTimestamp").value("2026-09-12T15:00:00Z"));
@@ -185,7 +188,7 @@ class TournamentControllerTests {
             "2026-03-08T07:30:00Z"    // the hour after US daylight saving starts
     })
     void startTimestampIsReturnedAsTheSameInstantInUtc(String startUtc) throws Exception {
-        when(tournamentService.getTournament(1L)).thenReturn(tournament(1L, "Name", "Venue", startUtc));
+        when(tournamentService.getTournament(1L)).thenReturn(TournamentResponse.from(tournament(1L, "Name", "Venue", startUtc)));
  
         mockMvc.perform(get("/tournaments/1"))
                 .andExpect(status().isOk())
