@@ -1,0 +1,233 @@
+package com.wykko.wykko_app_api.service;
+
+import com.wykko.wykko_app_api.exception.EventApiException;
+import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
+import com.wykko.wykko_app_api.model.dto.CreateEventEntryRequest;
+import com.wykko.wykko_app_api.model.entity.CompetitorRegistration;
+import com.wykko.wykko_app_api.model.entity.Event;
+import com.wykko.wykko_app_api.model.entity.EventEntry;
+import com.wykko.wykko_app_api.repository.CompetitorRegistrationRepository;
+import com.wykko.wykko_app_api.repository.EventEntryRepository;
+import com.wykko.wykko_app_api.repository.EventRepository;
+import com.wykko.wykko_app_api.repository.TournamentRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class EventEntryServiceTests {
+
+    TournamentRepository tournaments = mock(TournamentRepository.class);
+    EventRepository events = mock(EventRepository.class);
+    CompetitorRegistrationRepository registrations =
+            mock(CompetitorRegistrationRepository.class);
+    EventEntryRepository entries = mock(EventEntryRepository.class);
+
+    EventEntryService service =
+            new EventEntryService(tournaments, events, registrations, entries);
+
+    Event event = mock(Event.class);
+    CompetitorRegistration registration = mock(CompetitorRegistration.class);
+
+    @BeforeEach
+    void setup() {
+        when(tournaments.existsById(1L)).thenReturn(true);
+
+        when(events.findByIdAndTournamentId(10L, 1L))
+                .thenReturn(Optional.of(event));
+
+        when(event.getId()).thenReturn(10L);
+        when(event.getStatus()).thenReturn("SETUP");
+
+        when(registrations.findByIdAndTournamentId(20L, 1L))
+                .thenReturn(Optional.of(registration));
+
+        when(registration.getId()).thenReturn(20L);
+        when(registration.getFirstName()).thenReturn("Ava");
+        when(registration.getLastName()).thenReturn("Jones");
+    }
+
+    @Test
+    void createsEntryForRegisteredCompetitorInSameTournament() {
+        EventEntry saved = mock(EventEntry.class);
+
+        when(saved.getId()).thenReturn(100L);
+        when(saved.getEvent()).thenReturn(event);
+        when(saved.getRegistration()).thenReturn(registration);
+        when(saved.getCreatedAt()).thenReturn(Instant.parse("2026-11-16T18:00:00Z"));
+
+        when(entries.existsByEventIdAndRegistrationId(10L, 20L))
+                .thenReturn(false);
+
+        when(entries.saveAndFlush(any(EventEntry.class)))
+                .thenReturn(saved);
+
+        var response =
+                service.create(
+                        1L,
+                        10L,
+                        new CreateEventEntryRequest(20L));
+
+        assertThat(response.eventEntryId()).isEqualTo(100L);
+        assertThat(response.eventId()).isEqualTo(10L);
+        assertThat(response.registrationId()).isEqualTo(20L);
+        assertThat(response.firstName()).isEqualTo("Ava");
+        assertThat(response.lastName()).isEqualTo("Jones");
+        assertThat(response.createdAt())
+                .isEqualTo(Instant.parse("2026-11-16T18:00:00Z"));
+
+        verify(entries).saveAndFlush(any(EventEntry.class));
+    }
+
+    @Test
+    void duplicateEntryIsRejectedWithoutSaving() {
+        when(entries.existsByEventIdAndRegistrationId(10L, 20L))
+                .thenReturn(true);
+
+        assertThatThrownBy(
+                () ->
+                        service.create(
+                                1L,
+                                10L,
+                                new CreateEventEntryRequest(20L)))
+                .isInstanceOfSatisfying(
+                        EventApiException.class,
+                        ex -> {
+                            assertThat(ex.getStatus()).isEqualTo(409);
+                            assertThat(ex.getCode())
+                                    .isEqualTo("DUPLICATE_EVENT_ENTRY");
+                        });
+
+        verify(entries, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void databaseUniqueConstraintProtectsConcurrentDuplicateRequests() {
+        when(entries.existsByEventIdAndRegistrationId(10L, 20L))
+                .thenReturn(false);
+
+        when(entries.saveAndFlush(any(EventEntry.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate"));
+
+        assertThatThrownBy(
+                () ->
+                        service.create(
+                                1L,
+                                10L,
+                                new CreateEventEntryRequest(20L)))
+                .isInstanceOfSatisfying(
+                        EventApiException.class,
+                        ex -> {
+                            assertThat(ex.getStatus()).isEqualTo(409);
+                            assertThat(ex.getCode())
+                                    .isEqualTo("DUPLICATE_EVENT_ENTRY");
+                        });
+    }
+
+    @Test
+    void registrationMustBelongToSelectedTournament() {
+        when(registrations.findByIdAndTournamentId(20L, 1L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(
+                () ->
+                        service.create(
+                                1L,
+                                10L,
+                                new CreateEventEntryRequest(20L)))
+                .isInstanceOfSatisfying(
+                        EventApiException.class,
+                        ex -> {
+                            assertThat(ex.getStatus()).isEqualTo(404);
+                            assertThat(ex.getCode())
+                                    .isEqualTo("REGISTRATION_NOT_FOUND");
+                        });
+
+        verify(entries, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void eventMustBelongToSelectedTournament() {
+        when(events.findByIdAndTournamentId(10L, 1L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(
+                () ->
+                        service.create(
+                                1L,
+                                10L,
+                                new CreateEventEntryRequest(20L)))
+                .isInstanceOfSatisfying(
+                        EventApiException.class,
+                        ex -> {
+                            assertThat(ex.getStatus()).isEqualTo(404);
+                            assertThat(ex.getCode())
+                                    .isEqualTo("EVENT_NOT_FOUND");
+                        });
+
+        verify(entries, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void missingRegistrationIdIsRejected() {
+        assertThatThrownBy(
+                () ->
+                        service.create(
+                                1L,
+                                10L,
+                                new CreateEventEntryRequest(null)))
+                .isInstanceOfSatisfying(
+                        EventApiException.class,
+                        ex -> {
+                            assertThat(ex.getStatus()).isEqualTo(400);
+                            assertThat(ex.getCode())
+                                    .isEqualTo("INVALID_INPUT");
+                        });
+
+        verify(entries, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void entriesCannotBeAddedAfterEventLeavesSetup() {
+        when(event.getStatus()).thenReturn("SCORING");
+
+        assertThatThrownBy(
+                () ->
+                        service.create(
+                                1L,
+                                10L,
+                                new CreateEventEntryRequest(20L)))
+                .isInstanceOfSatisfying(
+                        EventApiException.class,
+                        ex -> {
+                            assertThat(ex.getStatus()).isEqualTo(409);
+                            assertThat(ex.getCode())
+                                    .isEqualTo("EVENT_ENTRY_LOCKED");
+                        });
+
+        verify(entries, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void emptyEventReturnsEmptyEntryList() {
+        when(entries.findByEventIdOrderByCreatedAtAsc(10L))
+                .thenReturn(List.of());
+
+        assertThat(service.list(1L, 10L)).isEmpty();
+    }
+
+    @Test
+    void unknownTournamentIsRejected() {
+        when(tournaments.existsById(99L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.list(99L, 10L))
+                .isInstanceOf(TournamentNotFoundException.class);
+
+        verifyNoInteractions(entries);
+    }
+}
