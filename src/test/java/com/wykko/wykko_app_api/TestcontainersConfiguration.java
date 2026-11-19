@@ -14,6 +14,11 @@ public class TestcontainersConfiguration {
   @ServiceConnection
   PostgreSQLContainer postgresContainer() {
     return new PostgreSQLContainer("postgres:17-alpine")
-        .withInitScripts(Arrays.asList("01-schema.sql", "02-data.sql", "03-sessions.sql"));
+        .withInitScripts(Arrays.asList(
+            "01-schema.sql",
+            "02-data.sql",
+            "03-sessions.sql",
+            "04-event-entries.sql"
+        ));
   }
 }

@@ -1,0 +1,41 @@
+package com.wykko.wykko_app_api.controller;
+
+import com.wykko.wykko_app_api.model.dto.CreateEventEntryRequest;
+import com.wykko.wykko_app_api.model.dto.EventEntryResponse;
+import com.wykko.wykko_app_api.service.EventEntryService;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/tournaments/{tournamentId}/events/{eventId}/entries")
+public class EventEntryController {
+
+    private final EventEntryService eventEntries;
+
+    public EventEntryController(EventEntryService eventEntries) {
+        this.eventEntries = eventEntries;
+    }
+
+    @GetMapping
+    public List<EventEntryResponse> list(
+            @PathVariable Long tournamentId,
+            @PathVariable Long eventId) {
+        return eventEntries.list(tournamentId, eventId);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public EventEntryResponse create(
+            @PathVariable Long tournamentId,
+            @PathVariable Long eventId,
+            @RequestBody CreateEventEntryRequest request) {
+        return eventEntries.create(tournamentId, eventId, request);
+    }
+}
