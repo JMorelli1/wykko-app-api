@@ -1,36 +1,53 @@
 package com.wykko.wykko_app_api.model.entity;
 
+import com.wykko.wykko_app_api.model.enums.EventStatus;
 import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
 import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+
 import java.time.Instant;
 
 @Entity
 @Table(name = "events")
-@Getter
+@Data
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Event {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "tournament_id", nullable = false, updatable = false)
-    private Tournament tournament;
+
     @Column(nullable = false, length = 255)
     private String name;
-    @Column(nullable = false, updatable = false)
-    private String status = "SETUP";
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "scorekeeper_id", updatable = false)
-    private User scorekeeper;
+
+    @Column(nullable = false)
+    private Integer judgeCount = 3;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private EventStatus status = EventStatus.SETUP;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    public Event(Tournament tournament, String name) {
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "tournament_id", nullable = false, updatable = false)
+    private Tournament tournament;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "scorekeeper_id")
+    private User scorekeeper;
+
+    @Builder
+    public Event(Tournament tournament, String name, int judgeCount) {
         this.tournament = tournament;
         this.name = name;
+        this.judgeCount = judgeCount;
     }
-    public void rename(String name) { this.name = name; }
+
+    public void setName(String name) {
+        this.name = name.trim();
+    }
 }

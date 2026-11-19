@@ -4,6 +4,9 @@ import com.wykko.wykko_app_api.model.dto.CreateTournamentRequest;
 import com.wykko.wykko_app_api.model.dto.TournamentResponse;
 import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.service.TournamentService;
+
+import jakarta.validation.Valid;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,16 +28,16 @@ public class TournamentController {
  
     @GetMapping("/tournaments")
     public ResponseEntity<List<TournamentResponse>> getTournaments() {
-        return ResponseEntity.ok(tournamentService.getTournaments().stream().map(TournamentResponse::from).toList());
+        return ResponseEntity.ok(tournamentService.getTournaments());
     }
  
     @GetMapping("/tournaments/{id}")
     public ResponseEntity<TournamentResponse> getTournament(@PathVariable Long id) {
-        return ResponseEntity.ok(TournamentResponse.from(tournamentService.getTournament(id)));
+        return ResponseEntity.ok(tournamentService.getTournament(id));
     }
  
     @PostMapping("/tournaments")
-    public ResponseEntity<TournamentResponse> createTournament(@RequestBody CreateTournamentRequest request) {
+    public ResponseEntity<TournamentResponse> createTournament(@Valid @RequestBody CreateTournamentRequest request) {
         Tournament saved = tournamentService.createTournament(request);
         return ResponseEntity.created(URI.create("/tournaments/" + saved.getId()))
                 .body(TournamentResponse.from(saved));

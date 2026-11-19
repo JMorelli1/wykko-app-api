@@ -1,4 +1,4 @@
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
    id BIGSERIAL PRIMARY KEY,
    first_name VARCHAR(100),
    last_name VARCHAR(100),
@@ -9,7 +9,7 @@ CREATE TABLE users (
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE tournaments (
+CREATE TABLE IF NOT EXISTS tournaments (
    id BIGSERIAL PRIMARY KEY,
    name VARCHAR(255) NOT NULL,
    venue VARCHAR(255) NOT NULL,
@@ -22,10 +22,36 @@ CREATE TABLE tournaments (
 
 CREATE TABLE events (
     id BIGSERIAL PRIMARY KEY,
-    tournament_id BIGINT NOT NULL REFERENCES tournaments(id),
+    tournament_id BIGINT NOT NULL,
     name VARCHAR(255) NOT NULL CHECK (btrim(name) <> ''),
-    status VARCHAR(255) NOT NULL DEFAULT 'SETUP' CHECK (status = 'SETUP'),
-    scorekeeper_id BIGINT REFERENCES users(id),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    status VARCHAR(255) NOT NULL DEFAULT 'SETUP' CHECK (status IN ('SETUP', 'IN_PROGRESS', 'COMPLETE')),
+    judge_count INT NOT NULL DEFAULT 3,
+    scorekeeper_id BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (id, tournament_id),
+    CONSTRAINT fk_events_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(id),
+    CONSTRAINT fk_events_scorekeeper FOREIGN KEY (scorekeeper_id) REFERENCES users(id),
+    CONSTRAINT judge_count_check CHECK (judge_count > 0 AND MOD(judge_count, 2) = 1)
 );
-CREATE INDEX events_tournament_id_idx ON events(tournament_id);
+
+CREATE TABLE IF NOT EXISTS rings (
+   id BIGSERIAL PRIMARY KEY,
+   tournament_id BIGSERIAL NOT NULL,
+   name VARCHAR(255) NOT NULL,
+   location VARCHAR(255),
+   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+   UNIQUE (id, tournament_id),
+   CONSTRAINT fk_rings_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(id)
+);
+
+CREATE TABLE IF NOT EXISTS competitors (
+    id BIGSERIAL PRIMARY KEY,
+    tournament_id BIGSERIAL NOT NULL,
+    first_name VARCHAR(100) NOT NULL,
+    last_name VARCHAR(100) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (id, tournament_id),
+    CONSTRAINT competitor_first_name_not_blank CHECK (btrim(first_name) <> ''),
+    CONSTRAINT competitor_last_name_not_blank CHECK (btrim(last_name) <> ''),
+    CONSTRAINT fk_competitors_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE RESTRICT
+);

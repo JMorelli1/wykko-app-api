@@ -54,18 +54,19 @@ class TournamentPersistenceTests {
         assertThat(created.getCreatedAt()).isNotNull();
  
         assertThat(tournamentService.getTournaments()).singleElement().satisfies(listed -> {
-            assertThat(listed.getId()).isEqualTo(created.getId());
-            assertThat(listed.getName()).isEqualTo("Sunshine Classic");
-            assertThat(listed.getVenue()).isEqualTo("Jinks Middle School");
-            assertThat(listed.getStartTimestamp()).isEqualTo(Instant.parse("2026-09-12T15:00:00Z"));
-            assertThat(listed.getCreatedAt()).isNotNull();
+            assertThat(listed.tournamentId()).isEqualTo(created.getId());
+            assertThat(listed.name()).isEqualTo("Sunshine Classic");
+            assertThat(listed.venue()).isEqualTo("Jinks Middle School");
+            assertThat(listed.startTimestamp().toInstant()).isEqualTo(Instant.parse("2026-09-12T15:00:00Z"));
+            assertThat(listed.rings()).isEmpty();
+            assertThat(listed.competitors()).isEmpty();
         });
  
-        Tournament retrieved = tournamentService.getTournament(created.getId());
-        assertThat(retrieved.getName()).isEqualTo("Sunshine Classic");
-        assertThat(retrieved.getVenue()).isEqualTo("Jinks Middle School");
-        assertThat(retrieved.getStartTimestamp()).isEqualTo(Instant.parse("2026-09-12T15:00:00Z"));
-        assertThat(TournamentResponse.from(retrieved).startTimestamp())
+        TournamentResponse retrieved = tournamentService.getTournament(created.getId());
+        assertThat(retrieved.name()).isEqualTo("Sunshine Classic");
+        assertThat(retrieved.venue()).isEqualTo("Jinks Middle School");
+        assertThat(retrieved.startTimestamp().toInstant()).isEqualTo(Instant.parse("2026-09-12T15:00:00Z"));
+        assertThat(retrieved.startTimestamp())
                 .isEqualTo(OffsetDateTime.of(2026, 9, 12, 15, 0, 0, 0, ZoneOffset.UTC));
     }
  
@@ -90,7 +91,7 @@ class TournamentPersistenceTests {
         create("Earlier", "Venue", "2026-09-12T10:00:00-05:00");
         create("Later", "Venue", "2026-11-14T09:00:00-06:00");
  
-        assertThat(tournamentService.getTournaments()).extracting(Tournament::getName)
+        assertThat(tournamentService.getTournaments()).extracting(TournamentResponse::name)
                 .containsExactly("Later", "Earlier");
     }
  

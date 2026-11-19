@@ -18,8 +18,6 @@ public class TestcontainersConfiguration {
             "01-schema.sql",
             "02-data.sql",
             "03-sessions.sql",
-            "04-competitor-registrations.sql",
-            "05-competitor-email-optional.sql",
             "06-event-entries.sql"
         ));
   }

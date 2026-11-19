@@ -2,6 +2,7 @@ package com.wykko.wykko_app_api.model.dto;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
+
 import java.time.Duration;
 
 @ConfigurationProperties("app.session")

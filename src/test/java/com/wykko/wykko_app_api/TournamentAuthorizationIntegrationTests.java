@@ -57,7 +57,7 @@ class TournamentAuthorizationIntegrationTests extends SessionHttpTestSupport {
  
         HttpResponse<String> created = post(admin, VALID);
         assertThat(created.statusCode()).isEqualTo(201);
-        long id = node(created).path("id").asLong();
+        long id = node(created).path("tournamentId").asLong();
         assertThat(created.headers().firstValue("Location")).contains("/tournaments/" + id);
         assertThat(node(created).path("name").asString()).isEqualTo("Sunshine Classic");
         assertThat(node(created).path("venue").asString()).isEqualTo("Jinks Middle School");
@@ -67,7 +67,7 @@ class TournamentAuthorizationIntegrationTests extends SessionHttpTestSupport {
         HttpResponse<String> list = admin.get("/tournaments");
         assertThat(list.statusCode()).isEqualTo(200);
         assertThat(node(list).size()).isEqualTo(1);
-        assertThat(node(list).path(0).path("id").asLong()).isEqualTo(id);
+        assertThat(node(list).path(0).path("tournamentId").asLong()).isEqualTo(id);
  
         HttpResponse<String> one = admin.get("/tournaments/" + id);
         assertThat(one.statusCode()).isEqualTo(200);
@@ -81,7 +81,7 @@ class TournamentAuthorizationIntegrationTests extends SessionHttpTestSupport {
     @Test
     void anyAdministratorCanListAndRetrieveTournamentsCreatedByAnotherAdministrator() throws Exception {
         Browser creator = signedInAs(AccountRole.ADMIN);
-        long id = node(post(creator, VALID)).path("id").asLong();
+        long id = node(post(creator, VALID)).path("tournamentId").asLong();
  
         Browser otherAdmin = signedInAs(AccountRole.ADMIN);
  
@@ -164,7 +164,7 @@ class TournamentAuthorizationIntegrationTests extends SessionHttpTestSupport {
     @Test
     void aScorekeeperCanListOrRetrieveTournaments() throws Exception {
         Browser admin = signedInAs(AccountRole.ADMIN);
-        long id = node(post(admin, VALID)).path("id").asLong();
+        long id = node(post(admin, VALID)).path("tournamentId").asLong();
         Browser scorekeeper = signedInAs(AccountRole.SCOREKEEPER);
  
         assertThat(scorekeeper.get("/tournaments").statusCode()).isEqualTo(200);
