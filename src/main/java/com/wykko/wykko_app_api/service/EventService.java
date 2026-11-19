@@ -1,5 +1,6 @@
 package com.wykko.wykko_app_api.service;
 
+import java.sql.SQLException;
 import java.util.List;
 
 import org.hibernate.exception.ConstraintViolationException;
@@ -69,19 +70,21 @@ public class EventService {
     }
 
     @Transactional
-    public void deleteEvent(Long tournamentId, Long eventId) {
-        tournament(tournamentId);
-        Event event = event(tournamentId, eventId);
+    public void delete(Long tournamentId, Long eventId) {
+        if (!tournaments.existsById(tournamentId)) {
+            throw new TournamentNotFoundException(tournamentId);
+        }
         try {
-            // The restrictive foreign key arbitrates deletion against concurrent roster inserts.
-            events.delete(event);
-            events.flush();
-        } catch (DataIntegrityViolationException ex) {
-            if (violatesConstraint(ex, "event_entries_event_id_fkey")) {
-                throw new EventApiException(409, "EVENT_DELETE_BLOCKED", "Remove all roster entries before deleting this event");
+            // A single SQL delete leaves dependency checks and concurrent inserts to restrictive foreign keys.
+            if (events.deleteInTournament(tournamentId, eventId) == 0) {
+                throw new EventApiException(404, "EVENT_NOT_FOUND", "Event not found in the selected tournament");
             }
-            log.error("Failed to delete event {}", eventId, ex);
-            throw new EventApiException(500, "EVENT_DELETE_FAILED", "The event could not be deleted");
+        } catch (DataAccessException ex) {
+            if (ex.getMostSpecificCause() instanceof SQLException sql && "23503".equals(sql.getSQLState())) {
+                throw new EventApiException(409, "EVENT_DELETE_BLOCKED", "Events with entries or scores cannot be deleted.");
+            }
+            log.error("Could not delete event {} in tournament {}", eventId, tournamentId, ex);
+            throw new EventApiException(500, "EVENT_DELETE_FAILED", "The event could not be deleted.");
         }
     }
 

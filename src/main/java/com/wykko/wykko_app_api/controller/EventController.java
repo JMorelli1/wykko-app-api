@@ -34,16 +34,17 @@ public class EventController {
     public ResponseEntity<EventResponse> get(@PathVariable Long tournamentId, @PathVariable Long eventId) {
         return ResponseEntity.ok().body(events.get(tournamentId, eventId));
     }
+
+    @DeleteMapping("/{eventId}")
+    public ResponseEntity<Void> delete(@PathVariable Long tournamentId, @PathVariable Long eventId) {
+        events.delete(tournamentId, eventId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PatchMapping("/{eventId}")
     public ResponseEntity<EventResponse> patchEvent(@PathVariable Long tournamentId, @PathVariable Long eventId,
                                 @Valid @RequestBody PatchEventRequest request) {
         return ResponseEntity.ok().body(events.patchEvent(tournamentId, eventId, request));
-    }
-
-    @DeleteMapping("/{eventId}")
-    public ResponseEntity<String> deleteEvent(@PathVariable Long tournamentId, @PathVariable Long eventId) {
-        events.deleteEvent(tournamentId, eventId);
-        return ResponseEntity.ok(String.format("Event %d deleted successfully.", eventId));
     }
 
     @PatchMapping("/assignToRing")
