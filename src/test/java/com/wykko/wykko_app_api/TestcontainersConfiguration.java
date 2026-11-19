@@ -18,7 +18,7 @@ public class TestcontainersConfiguration {
             "01-schema.sql",
             "02-data.sql",
             "03-sessions.sql",
-            "06-event-entries.sql"
+            "04-event-entries.sql"
         ));
   }
 }

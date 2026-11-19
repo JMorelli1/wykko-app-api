@@ -3,10 +3,11 @@ package com.wykko.wykko_app_api.service;
 import com.wykko.wykko_app_api.exception.EventApiException;
 import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateEventEntryRequest;
-import com.wykko.wykko_app_api.model.entity.CompetitorRegistration;
+import com.wykko.wykko_app_api.model.entity.Competitor;
 import com.wykko.wykko_app_api.model.entity.Event;
 import com.wykko.wykko_app_api.model.entity.EventEntry;
-import com.wykko.wykko_app_api.repository.CompetitorRegistrationRepository;
+import com.wykko.wykko_app_api.model.enums.EventStatus;
+import com.wykko.wykko_app_api.repository.CompetitorRepository;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
@@ -15,24 +16,27 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class EventEntryServiceTests {
 
     TournamentRepository tournaments = mock(TournamentRepository.class);
     EventRepository events = mock(EventRepository.class);
-    CompetitorRegistrationRepository registrations =
-            mock(CompetitorRegistrationRepository.class);
+    CompetitorRepository registrations =
+            mock(CompetitorRepository.class);
     EventEntryRepository entries = mock(EventEntryRepository.class);
 
     EventEntryService service =
             new EventEntryService(tournaments, events, registrations, entries);
 
     Event event = mock(Event.class);
-    CompetitorRegistration registration = mock(CompetitorRegistration.class);
+    Competitor registration = mock(Competitor.class);
 
     @BeforeEach
     void setup() {
@@ -42,7 +46,7 @@ class EventEntryServiceTests {
                 .thenReturn(Optional.of(event));
 
         when(event.getId()).thenReturn(10L);
-        when(event.getStatus()).thenReturn("SETUP");
+        when(event.getStatus()).thenReturn(EventStatus.SETUP);
 
         when(registrations.findByIdAndTournamentId(20L, 1L))
                 .thenReturn(Optional.of(registration));
@@ -192,9 +196,10 @@ class EventEntryServiceTests {
         verify(entries, never()).saveAndFlush(any());
     }
 
-    @Test
-    void entriesCannotBeAddedAfterEventLeavesSetup() {
-        when(event.getStatus()).thenReturn("SCORING");
+    @ParameterizedTest
+    @EnumSource(value = EventStatus.class, names = {"IN_PROGRESS", "FINISHED"})
+    void entriesCannotBeAddedAfterEventLeavesSetup(EventStatus status) {
+        when(event.getStatus()).thenReturn(status);
 
         assertThatThrownBy(
                 () ->

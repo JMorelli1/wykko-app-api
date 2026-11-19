@@ -1,31 +1,38 @@
 package com.wykko.wykko_app_api;
 
-import com.wykko.wykko_app_api.model.entity.CompetitorRegistration;
-import com.wykko.wykko_app_api.model.entity.Event;
-import com.wykko.wykko_app_api.model.entity.Tournament;
-import com.wykko.wykko_app_api.model.enums.AccountRole;
-import com.wykko.wykko_app_api.repository.CompetitorRegistrationRepository;
-import com.wykko.wykko_app_api.repository.EventRepository;
-import com.wykko.wykko_app_api.repository.TournamentRepository;
-import com.wykko.wykko_app_api.support.SessionHttpTestSupport;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.time.Instant;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import com.wykko.wykko_app_api.model.entity.Competitor;
+import com.wykko.wykko_app_api.model.entity.Event;
+import com.wykko.wykko_app_api.model.entity.Tournament;
+import com.wykko.wykko_app_api.model.enums.AccountRole;
+import com.wykko.wykko_app_api.repository.CompetitorRepository;
+import com.wykko.wykko_app_api.repository.EventRepository;
+import com.wykko.wykko_app_api.repository.TournamentRepository;
+import com.wykko.wykko_app_api.service.CompetitorParticipationGuard;
+import com.wykko.wykko_app_api.support.SessionHttpTestSupport;
 
 class EventEntryIntegrationTests extends SessionHttpTestSupport {
 
+    @MockitoSpyBean CompetitorParticipationGuard participationGuard;
+
     @Autowired TournamentRepository tournaments;
     @Autowired EventRepository events;
-    @Autowired CompetitorRegistrationRepository registrations;
+    @Autowired CompetitorRepository registrations;
 
     @AfterEach
     void cleanEventEntries() {
         jdbc.update("DELETE FROM event_entries");
-        jdbc.update("DELETE FROM competitor_registrations");
+        jdbc.update("DELETE FROM competitors");
         jdbc.update("DELETE FROM events");
+        jdbc.update("DELETE FROM tournaments");
     }
 
     private Browser login(AccountRole role) throws Exception {
@@ -56,15 +63,11 @@ class EventEntryIntegrationTests extends SessionHttpTestSupport {
                 events.saveAndFlush(
                         new Event(
                                 tournament,
-                                "Open Forms"));
+                                "Open Forms", 3));
 
-        CompetitorRegistration registration =
+        Competitor registration =
                 registrations.saveAndFlush(
-                        new CompetitorRegistration(
-                                tournament,
-                                "Ava",
-                                "Jones",
-                                null));
+                        new Competitor("Ava", "Jones", tournament));
 
         String path =
                 "/tournaments/"
@@ -181,7 +184,7 @@ class EventEntryIntegrationTests extends SessionHttpTestSupport {
                 events.saveAndFlush(
                         new Event(
                                 setup.tournament(),
-                                "Weapons"));
+                                "Weapons", 3));
 
         String firstBody =
                 """
@@ -239,13 +242,9 @@ class EventEntryIntegrationTests extends SessionHttpTestSupport {
                                 .startTimestamp(Instant.now())
                                 .build());
 
-        CompetitorRegistration foreignRegistration =
+        Competitor foreignRegistration =
                 registrations.saveAndFlush(
-                        new CompetitorRegistration(
-                                otherTournament,
-                                "Noah",
-                                "Smith",
-                                null));
+                        new Competitor("Noah", "Smith", otherTournament));
 
         var response =
                 admin.send(
@@ -394,6 +393,6 @@ class EventEntryIntegrationTests extends SessionHttpTestSupport {
     private record Setup(
             Tournament tournament,
             Event event,
-            CompetitorRegistration registration,
+            Competitor registration,
             String path) {}
 }

@@ -4,10 +4,11 @@ import com.wykko.wykko_app_api.exception.EventApiException;
 import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateEventEntryRequest;
 import com.wykko.wykko_app_api.model.dto.EventEntryResponse;
-import com.wykko.wykko_app_api.model.entity.CompetitorRegistration;
+import com.wykko.wykko_app_api.model.entity.Competitor;
 import com.wykko.wykko_app_api.model.entity.Event;
 import com.wykko.wykko_app_api.model.entity.EventEntry;
-import com.wykko.wykko_app_api.repository.CompetitorRegistrationRepository;
+import com.wykko.wykko_app_api.model.enums.EventStatus;
+import com.wykko.wykko_app_api.repository.CompetitorRepository;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
@@ -22,13 +23,13 @@ public class EventEntryService {
 
     private final TournamentRepository tournaments;
     private final EventRepository events;
-    private final CompetitorRegistrationRepository registrations;
+    private final CompetitorRepository registrations;
     private final EventEntryRepository entries;
 
     public EventEntryService(
             TournamentRepository tournaments,
             EventRepository events,
-            CompetitorRegistrationRepository registrations,
+            CompetitorRepository registrations,
             EventEntryRepository entries) {
         this.tournaments = tournaments;
         this.events = events;
@@ -63,7 +64,7 @@ public class EventEntryService {
                     "registrationId is required");
         }
 
-        CompetitorRegistration registration =
+        Competitor registration =
                 registrations.findByIdAndTournamentId(
                         request.registrationId(),
                         tournamentId)
@@ -118,7 +119,7 @@ public class EventEntryService {
     }
 
     private static void requireOpenEvent(Event event) {
-        if (!"SETUP".equals(event.getStatus())) {
+        if (event.getStatus() != EventStatus.SETUP) {
             throw new EventApiException(
                     409,
                     "EVENT_ENTRY_LOCKED",
@@ -127,7 +128,7 @@ public class EventEntryService {
     }
 
     private static EventEntryResponse response(EventEntry entry) {
-        CompetitorRegistration registration = entry.getRegistration();
+        Competitor registration = entry.getRegistration();
 
         return new EventEntryResponse(
                 entry.getId(),

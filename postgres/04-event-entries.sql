@@ -1,7 +1,7 @@
 CREATE TABLE event_entries (
     id BIGSERIAL PRIMARY KEY,
     event_id BIGINT NOT NULL REFERENCES events(id),
-    registration_id BIGINT NOT NULL REFERENCES competitor_registrations(id),
+    registration_id BIGINT NOT NULL REFERENCES competitors(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT uk_event_entries_event_registration

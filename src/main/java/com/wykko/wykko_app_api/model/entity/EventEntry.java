@@ -26,7 +26,7 @@ public class EventEntry {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "registration_id", nullable = false, updatable = false)
-    private CompetitorRegistration registration;
+    private Competitor registration;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -34,7 +34,7 @@ public class EventEntry {
 
     protected EventEntry() {}
 
-    public EventEntry(Event event, CompetitorRegistration registration) {
+    public EventEntry(Event event, Competitor registration) {
         this.event = event;
         this.registration = registration;
     }
@@ -47,7 +47,7 @@ public class EventEntry {
         return event;
     }
 
-    public CompetitorRegistration getRegistration() {
+    public Competitor getRegistration() {
         return registration;
     }
 
