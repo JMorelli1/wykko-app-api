@@ -38,4 +38,10 @@ public class EventController {
                                 @Valid @RequestBody PatchEventRequest request) {
         return ResponseEntity.ok().body(events.patchEvent(tournamentId, eventId, request));
     }
+
+    @DeleteMapping("/{eventId}")
+    public ResponseEntity<String> deleteEvent(@PathVariable Long tournamentId, @PathVariable Long eventId){
+        events.deleteEvent(tournamentId, eventId);
+        return ResponseEntity.ok(String.format("Event % deleted successfully.", eventId));
+    }
 }

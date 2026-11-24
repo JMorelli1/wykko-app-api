@@ -61,6 +61,18 @@ public class EventService {
         return save(event);
     }
 
+    @Transactional
+    public void deleteEvent(Long tournamentId, Long eventId){
+        try{
+        Event foundEvent = event(tournamentId, eventId);
+        events.delete(foundEvent);
+        }
+        catch (Exception e){
+            log.error("Error deleting event id: {}", eventId);
+            throw e;
+        }
+    }
+
     private Tournament tournament(Long id) {
         return tournaments.findById(id).orElseThrow(() -> new TournamentNotFoundException(id));
     }
