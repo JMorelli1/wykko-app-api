@@ -11,7 +11,7 @@ import com.wykko.wykko_app_api.model.entity.Event;
 
 @Repository 
 public interface EventRepository extends JpaRepository<Event, Long> {
-    @EntityGraph(attributePaths = "entries")
+    @EntityGraph(attributePaths = "entries.registration")
     List<Event> findAllByTournamentIdOrderByIdAsc(Long tournamentId);
     Optional<Event> findByIdAndTournamentId(Long id, Long tournamentId);
 }

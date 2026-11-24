@@ -19,6 +19,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -57,6 +58,10 @@ public class Event {
 
     @OneToMany(mappedBy = "event")
     private List<EventEntry> entries = new ArrayList<>();
+
+    @OneToOne
+    @JoinColumn(name = "ring_id", unique = true)
+    private Ring ring;
 
     @Builder
     public Event(Tournament tournament, String name, int judgeCount) {

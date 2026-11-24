@@ -13,6 +13,7 @@ import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
 import java.util.List;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,7 +44,7 @@ public class EventEntryService {
 
         return entries.findByEventIdOrderByCreatedAtAsc(eventId)
                 .stream()
-                .map(EventEntryService::response)
+                .map(EventEntryResponse::from)
                 .toList();
     }
 
@@ -90,12 +91,12 @@ public class EventEntryService {
                     entries.saveAndFlush(
                             new EventEntry(event, registration));
 
-            return response(saved);
+            return EventEntryResponse.from(saved);
         } catch (DataIntegrityViolationException exception) {
-            /*
-             * The database unique constraint protects against two
-             * requests adding the same competitor at the same time.
-             */
+            if (exception.getCause() instanceof ConstraintViolationException violation
+                    && "event_entries_event_id_fkey".equals(violation.getConstraintName())) {
+                throw new EventApiException(404, "EVENT_NOT_FOUND", "Event not found in the selected tournament");
+            }
             throw new EventApiException(
                     409,
                     "DUPLICATE_EVENT_ENTRY",
@@ -127,15 +128,4 @@ public class EventEntryService {
         }
     }
 
-    private static EventEntryResponse response(EventEntry entry) {
-        Competitor registration = entry.getRegistration();
-
-        return new EventEntryResponse(
-                entry.getId(),
-                entry.getEvent().getId(),
-                registration.getId(),
-                registration.getFirstName(),
-                registration.getLastName(),
-                entry.getCreatedAt());
-    }
 }

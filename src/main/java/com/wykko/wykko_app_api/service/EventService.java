@@ -2,18 +2,24 @@ package com.wykko.wykko_app_api.service;
 
 import java.util.List;
 
-import com.wykko.wykko_app_api.model.dto.PatchEventRequest;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.wykko.wykko_app_api.exception.EventApiException;
+import com.wykko.wykko_app_api.exception.RingAlreadyAssignedException;
+import com.wykko.wykko_app_api.exception.RingNotFoundException;
 import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateEventRequest;
 import com.wykko.wykko_app_api.model.dto.EventResponse;
+import com.wykko.wykko_app_api.model.dto.PatchEventRequest;
 import com.wykko.wykko_app_api.model.entity.Event;
+import com.wykko.wykko_app_api.model.entity.Ring;
 import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.repository.EventRepository;
+import com.wykko.wykko_app_api.repository.RingRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -26,6 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 public class EventService {
     private final EventRepository events;
     private final TournamentRepository tournaments;
+    private final RingRepository ringRepository;
 
     @Transactional
     public EventResponse create(Long tournamentId, CreateEventRequest request) {
@@ -62,15 +69,49 @@ public class EventService {
     }
 
     @Transactional
-    public void deleteEvent(Long tournamentId, Long eventId){
-        try{
-        Event foundEvent = event(tournamentId, eventId);
-        events.delete(foundEvent);
+    public void deleteEvent(Long tournamentId, Long eventId) {
+        tournament(tournamentId);
+        Event event = event(tournamentId, eventId);
+        try {
+            // The restrictive foreign key arbitrates deletion against concurrent roster inserts.
+            events.delete(event);
+            events.flush();
+        } catch (DataIntegrityViolationException ex) {
+            if (violatesConstraint(ex, "event_entries_event_id_fkey")) {
+                throw new EventApiException(409, "EVENT_DELETE_BLOCKED", "Remove all roster entries before deleting this event");
+            }
+            log.error("Failed to delete event {}", eventId, ex);
+            throw new EventApiException(500, "EVENT_DELETE_FAILED", "The event could not be deleted");
         }
-        catch (Exception e){
-            log.error("Error deleting event id: {}", eventId);
-            throw e;
+    }
+
+    @Transactional
+    public EventResponse assignToRing(Long tournamentId, Long eventId, Long ringId) {
+        tournament(tournamentId);
+        Event event = event(tournamentId, eventId);
+        Ring ring = ringRepository.findByTournamentIdAndId(tournamentId, ringId)
+                .orElseThrow(() -> new RingNotFoundException(ringId));
+        event.setRing(ring);
+        try {
+            return EventResponse.from(events.saveAndFlush(event));
+        } catch (DataIntegrityViolationException ex) {
+            if (violatesConstraint(ex, "uk_events_ring")) {
+                throw new RingAlreadyAssignedException(ringId);
+            }
+            if (violatesConstraint(ex, "fk_events_ring")) {
+                throw new RingNotFoundException(ringId);
+            }
+            throw new EventApiException(ex);
         }
+    }
+
+    private static boolean violatesConstraint(DataIntegrityViolationException exception, String name) {
+        for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation && name.equals(violation.getConstraintName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Tournament tournament(Long id) {

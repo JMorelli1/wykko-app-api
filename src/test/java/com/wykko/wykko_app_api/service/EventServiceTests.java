@@ -7,6 +7,7 @@ import com.wykko.wykko_app_api.model.dto.PatchEventRequest;
 import com.wykko.wykko_app_api.model.entity.Event;
 import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.repository.EventRepository;
+import com.wykko.wykko_app_api.repository.RingRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,8 @@ import static org.mockito.Mockito.*;
 class EventServiceTests {
     EventRepository events = mock(EventRepository.class);
     TournamentRepository tournaments = mock(TournamentRepository.class);
-    EventService service = new EventService(events, tournaments);
+    RingRepository ringRepository = mock(RingRepository.class);
+    EventService service = new EventService(events, tournaments, ringRepository);
     Tournament tournament = Tournament.builder().name("T").build();
     @BeforeEach void setup() { when(tournaments.findById(1L)).thenReturn(Optional.of(tournament)); }
     @Test void invalidRenameDoesNotMutateOrSave() {

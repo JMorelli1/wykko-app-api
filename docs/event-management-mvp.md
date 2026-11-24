@@ -5,7 +5,7 @@ Original checkout remains on main. This working copy is independent.
 
 ## UI contract for review
 All routes require an administrator session (existing tournaments:manage permission).
-POST and PATCH also require the existing X-CSRF-TOKEN header.
+POST, PATCH, and DELETE also require the existing X-CSRF-TOKEN header.
 
 - POST /tournaments/{tournamentId}/events: JSON {"name":"Open forms","judgeCount":3}; returns 201 and Location.
 - GET /tournaments/{tournamentId}/events: returns an array, empty for an existing tournament with no events.
@@ -23,8 +23,13 @@ Reads currently follow CK46 administrator-only policy too.
 ## Database setup
 Fresh databases use postgres/01-schema.sql. Existing CK46 databases need docs/event-management-existing-database.sql applied once before running this version. Databases that already have events but lack judge_count also need docs/event-judge-count-existing-database.sql applied once. Fresh databases already include this column. The application validates schema; it does not migrate it automatically. No existing database was changed during implementation.
 
-## Deliberately deferred
-DELETE is not implemented: entries, scores, matches, ring links and panel assignment dependencies do not exist on this branch. Before enabling it, define restrictive foreign keys for entries/scores and implement an atomic dependency check/cleanup/delete transaction with concurrency tests. Posting and scorekeeper assignment are separate work. The SETUP-only database constraint must be expanded when posting is implemented.
+## Event deletion and ring assignment
+
+- DELETE /tournaments/{tournamentId}/events/{eventId} returns 200 for an event with an empty roster. A populated roster returns 409 EVENT_DELETE_BLOCKED. PostgreSQL enforces the roster dependency even when entries are written concurrently.
+- PATCH /tournaments/{tournamentId}/events/assignToRing accepts eventId and ringId and returns the updated event, including ringId and its roster. A ring already in use returns 409 RING_ALREADY_ASSIGNED. Ring IDs are scoped to the selected tournament.
+- Existing databases with the events and rings tables must apply [event-ring-assignment-existing-database.sql](event-ring-assignment-existing-database.sql) before starting this version. Fresh databases already include the assignment schema.
+
+Posting and scorekeeper assignment are separate work.
 
 ## Run and review
 Use Java 21 and start Docker Desktop, then run ./gradlew test from the repository folder. Integration tests use disposable PostgreSQL containers and the production initialization SQL.
