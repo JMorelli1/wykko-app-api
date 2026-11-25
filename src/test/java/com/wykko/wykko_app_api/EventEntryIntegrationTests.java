@@ -109,7 +109,7 @@ class EventEntryIntegrationTests extends SessionHttpTestSupport {
             var deleted = deletion.get(15, TimeUnit.SECONDS);
             var inserted = insertion.get(15, TimeUnit.SECONDS);
 
-            if (deleted.statusCode() == 200) {
+            if (deleted.statusCode() == 204) {
                 assertThat(inserted.statusCode()).isEqualTo(404);
                 assertThat(node(inserted).path("code").asString()).isEqualTo("EVENT_NOT_FOUND");
                 assertThat(admin.get(eventPath).statusCode()).isEqualTo(404);
