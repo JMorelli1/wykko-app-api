@@ -7,7 +7,12 @@ import com.wykko.wykko_app_api.repository.TournamentRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class EventManagementIntegrationTests extends SessionHttpTestSupport {
@@ -34,6 +39,7 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         assertThat(original.path("name").asString()).isEqualTo("Open forms");
         assertThat(original.path("status").asString()).isEqualTo("SETUP");
         assertThat(original.path("scorekeeperId").isNull()).isTrue();
+        assertThat(original.path("ring").isNull()).isTrue();
         assertThat(original.path("createdAt").asString()).isNotBlank();
         String eventPath = path + "/" + original.path("eventId").asLong();
         assertThat(created.headers().firstValue("Location")).contains(eventPath);
@@ -51,8 +57,71 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         assertThat(node(other.get(eventPath)).path("name").asString()).isEqualTo("New name");
         assertThat(other.get(path() + "/" + original.path("eventId").asLong()).statusCode()).isEqualTo(404);
         assertThat(other.get("/tournaments/9223372036854775807/events").statusCode()).isEqualTo(404);
-        assertThat(other.send("DELETE", eventPath, null, null, other.csrf()).statusCode()).isEqualTo(403);
+        var deleted = other.send("DELETE", eventPath, null, null, other.csrf());
+        assertThat(deleted.statusCode()).isEqualTo(200);
+        assertThat(deleted.body()).isEqualTo("Event %d deleted successfully.".formatted(original.path("eventId").asLong()));
+        assertThat(other.get(eventPath).statusCode()).isEqualTo(404);
     }
+    @Test void ringAssignmentIsScopedAndOnlyOneEventCanClaimARing() throws Exception {
+        var admin = login(AccountRole.ADMIN);
+        var other = login(AccountRole.ADMIN);
+        String eventsPath = path();
+        String ringsPath = eventsPath.replace("/events", "/rings");
+        var createdRing = admin.send("POST", ringsPath, "{\"name\":\"Ring A\",\"location\":\"North\"}",
+                "application/json", admin.csrf());
+        assertThat(createdRing.statusCode()).isEqualTo(201);
+        var ring = node(createdRing);
+        long ringId = ring.path("ringId").asLong();
+        assertThat(ringId).isPositive();
+        long first = createEvent(admin, eventsPath);
+        long second = createEvent(other, eventsPath);
+        String foreignEvents = path();
+        long foreignEvent = createEvent(admin, foreignEvents);
+        var foreign = assign(admin, foreignEvents, foreignEvent, ringId, admin.csrf());
+        assertThat(foreign.statusCode()).isEqualTo(404);
+        assertThat(node(foreign).path("code").asString()).isEqualTo("RING_NOT_FOUND");
+
+        var start = new CyclicBarrier(2);
+        String adminCsrf = admin.csrf();
+        String otherCsrf = other.csrf();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var firstClaim = executor.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return assign(admin, eventsPath, first, ringId, adminCsrf);
+            });
+            var secondClaim = executor.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return assign(other, eventsPath, second, ringId, otherCsrf);
+            });
+            var firstResult = firstClaim.get(15, TimeUnit.SECONDS);
+            var secondResult = secondClaim.get(15, TimeUnit.SECONDS);
+            assertThat(List.of(firstResult.statusCode(), secondResult.statusCode()))
+                    .containsExactlyInAnyOrder(200, 409);
+            var assigned = node(firstResult.statusCode() == 200 ? firstResult : secondResult);
+            var conflict = node(firstResult.statusCode() == 409 ? firstResult : secondResult);
+            assertThat(conflict.path("code").asString()).isEqualTo("RING_ALREADY_ASSIGNED");
+            assertThat(assigned.path("ring")).isEqualTo(ring);
+            assertThat(assigned.path("entries").isArray()).isTrue();
+            String eventPath = eventsPath + "/" + assigned.path("eventId").asLong();
+            assertThat(node(admin.get(eventPath)).path("ring")).isEqualTo(ring);
+            assertThat(admin.send("DELETE", ringsPath + "/" + ringId, null, null, admin.csrf()).statusCode())
+                    .isBetween(200, 299);
+            assertThat(node(admin.get(eventPath)).path("ring").isNull()).isTrue();
+        }
+    }
+
+    private long createEvent(Browser admin, String path) throws Exception {
+        var response = admin.send("POST", path, "{\"name\":\"Forms\",\"judgeCount\":3}", "application/json", admin.csrf());
+        assertThat(response.statusCode()).isEqualTo(201);
+        return node(response).path("eventId").asLong();
+    }
+
+    private HttpResponse<String> assign(Browser admin, String path, long eventId, long ringId, String csrf)
+            throws Exception {
+        return admin.send("PATCH", path + "/assignToRing",
+                "{\"eventId\":%d,\"ringId\":%d}".formatted(eventId, ringId), "application/json", csrf);
+    }
+
     @Test void permissionsAndCsrfPreventWrites() throws Exception {
         String path = path();
         var admin = login(AccountRole.ADMIN);

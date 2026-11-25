@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -81,6 +84,59 @@ class EventEntryIntegrationTests extends SessionHttpTestSupport {
                 event,
                 registration,
                 path);
+    }
+
+    @Test
+    void eventDeletionAndRosterInsertCannotBothSucceed() throws Exception {
+        Setup setup = setup();
+        Browser admin = login(AccountRole.ADMIN);
+        Browser other = login(AccountRole.ADMIN);
+        String eventPath = setup.path().substring(0, setup.path().lastIndexOf('/'));
+        String entryBody = "{\"registrationId\":%d}".formatted(setup.registration().getId());
+        String adminCsrf = admin.csrf();
+        String otherCsrf = other.csrf();
+        var start = new CyclicBarrier(2);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var deletion = executor.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return admin.send("DELETE", eventPath, null, null, adminCsrf);
+            });
+            var insertion = executor.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return other.send("POST", setup.path(), entryBody, "application/json", otherCsrf);
+            });
+            var deleted = deletion.get(15, TimeUnit.SECONDS);
+            var inserted = insertion.get(15, TimeUnit.SECONDS);
+
+            if (deleted.statusCode() == 200) {
+                assertThat(inserted.statusCode()).isEqualTo(404);
+                assertThat(node(inserted).path("code").asString()).isEqualTo("EVENT_NOT_FOUND");
+                assertThat(admin.get(eventPath).statusCode()).isEqualTo(404);
+            } else {
+                assertThat(inserted.statusCode()).isEqualTo(201);
+                assertThat(deleted.statusCode()).isEqualTo(409);
+                assertThat(node(deleted).path("code").asString()).isEqualTo("EVENT_DELETE_BLOCKED");
+                var event = node(admin.get(eventPath));
+                assertThat(event.path("entryCount").asInt()).isEqualTo(1);
+                assertThat(event.path("entries").get(0).path("firstName").asString()).isEqualTo("Ava");
+            }
+        }
+    }
+
+    @Test
+    void eventWithRosterEntriesReturnsAnEventConflictOnDelete() throws Exception {
+        Setup setup = setup();
+        Browser admin = login(AccountRole.ADMIN);
+        String eventPath = setup.path().substring(0, setup.path().lastIndexOf('/'));
+        String body = "{\"registrationId\":%d}".formatted(setup.registration().getId());
+        assertThat(admin.send("POST", setup.path(), body, "application/json", admin.csrf()).statusCode())
+                .isEqualTo(201);
+
+        var blocked = admin.send("DELETE", eventPath, null, null, admin.csrf());
+        assertThat(blocked.statusCode()).isEqualTo(409);
+        assertThat(node(blocked).path("code").asString()).isEqualTo("EVENT_DELETE_BLOCKED");
+        assertThat(node(admin.get(eventPath)).path("entryCount").asInt()).isEqualTo(1);
     }
 
     @Test
