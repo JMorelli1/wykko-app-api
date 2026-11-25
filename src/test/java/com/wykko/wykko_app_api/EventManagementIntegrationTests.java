@@ -39,6 +39,7 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         assertThat(original.path("name").asString()).isEqualTo("Open forms");
         assertThat(original.path("status").asString()).isEqualTo("SETUP");
         assertThat(original.path("scorekeeperId").isNull()).isTrue();
+        assertThat(original.path("ring").isNull()).isTrue();
         assertThat(original.path("createdAt").asString()).isNotBlank();
         String eventPath = path + "/" + original.path("eventId").asLong();
         assertThat(created.headers().firstValue("Location")).contains(eventPath);
@@ -66,8 +67,11 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         var other = login(AccountRole.ADMIN);
         String eventsPath = path();
         String ringsPath = eventsPath.replace("/events", "/rings");
-        long ringId = node(admin.send("POST", ringsPath, "{\"name\":\"Ring A\"}", "application/json",
-                admin.csrf())).path("ringId").asLong();
+        var createdRing = admin.send("POST", ringsPath, "{\"name\":\"Ring A\",\"location\":\"North\"}",
+                "application/json", admin.csrf());
+        assertThat(createdRing.statusCode()).isEqualTo(201);
+        var ring = node(createdRing);
+        long ringId = ring.path("ringId").asLong();
         assertThat(ringId).isPositive();
         long first = createEvent(admin, eventsPath);
         long second = createEvent(other, eventsPath);
@@ -96,13 +100,13 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
             var assigned = node(firstResult.statusCode() == 200 ? firstResult : secondResult);
             var conflict = node(firstResult.statusCode() == 409 ? firstResult : secondResult);
             assertThat(conflict.path("code").asString()).isEqualTo("RING_ALREADY_ASSIGNED");
-            assertThat(assigned.path("ringId").asLong()).isEqualTo(ringId);
+            assertThat(assigned.path("ring")).isEqualTo(ring);
             assertThat(assigned.path("entries").isArray()).isTrue();
             String eventPath = eventsPath + "/" + assigned.path("eventId").asLong();
-            assertThat(node(admin.get(eventPath)).path("ringId").asLong()).isEqualTo(ringId);
+            assertThat(node(admin.get(eventPath)).path("ring")).isEqualTo(ring);
             assertThat(admin.send("DELETE", ringsPath + "/" + ringId, null, null, admin.csrf()).statusCode())
                     .isBetween(200, 299);
-            assertThat(node(admin.get(eventPath)).path("ringId").isNull()).isTrue();
+            assertThat(node(admin.get(eventPath)).path("ring").isNull()).isTrue();
         }
     }
 

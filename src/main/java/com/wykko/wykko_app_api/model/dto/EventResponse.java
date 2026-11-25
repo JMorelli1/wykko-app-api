@@ -16,7 +16,7 @@ public record EventResponse(
     int judgeCount,
     EventStatus status,
     Long scorekeeperId,
-    Long ringId,
+    RingResponse ring,
     Instant createdAt
 ) {
     public static EventResponse from(Event event) {
@@ -29,7 +29,7 @@ public record EventResponse(
             event.getJudgeCount(),
             event.getStatus(),
             Objects.isNull(event.getScorekeeper()) ? null : event.getScorekeeper().getId(),
-            event.getRing() == null ? null : event.getRing().getId(),
+            event.getRing() == null ? null : RingResponse.from(event.getRing()),
             event.getCreatedAt());
     }
 }
