@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,5 +20,11 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     int deleteInTournament(@Param("tournamentId") Long tournamentId, @Param("eventId") Long eventId);
 
     List<Event> findAllByTournamentIdOrderByIdAsc(Long tournamentId);
+    List<Event> findAllByTournamentIdAndScorekeeperIdOrderByIdAsc(Long tournamentId, Long scorekeeperId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Event e where e.id = :eventId and e.tournament.id = :tournamentId")
+    Optional<Event> findForUpdate(@Param("eventId") Long eventId, @Param("tournamentId") Long tournamentId);
+
     Optional<Event> findByIdAndTournamentId(Long id, Long tournamentId);
 }

@@ -5,6 +5,10 @@ import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.model.enums.AccountRole;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.util.concurrent.TimeoutException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import java.net.http.HttpResponse;
@@ -17,7 +21,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class EventManagementIntegrationTests extends SessionHttpTestSupport {
     @Autowired TournamentRepository tournaments;
-    @AfterEach void cleanEvents() { jdbc.update("DELETE FROM events"); }
+    @Autowired PlatformTransactionManager transactions;
+    @AfterEach void cleanEvents() {
+        jdbc.update("DELETE FROM event_entries");
+        jdbc.update("DELETE FROM events");
+    }
     private String path() {
         var t = tournaments.saveAndFlush(Tournament.builder().name("Tournament").venue("Venue")
                 .startTimestamp(Instant.now()).build());
@@ -130,8 +138,6 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         var created = admin.send("POST", path, "{\"name\":\"Original\", \"judgeCount\": 3}", "application/json", admin.csrf());
         String eventPath = path + "/" + node(created).path("eventId").asLong();
         for (var actor : new Browser[]{login(AccountRole.SCOREKEEPER), browser()}) {
-            int denied = actor.get(path).statusCode();
-            assertThat(denied).isIn(401, 403);
             for (String method : new String[]{"POST", "PATCH", "DELETE"}) {
                 assertThat(actor.send(method, method.equals("POST") ? path : eventPath,
                         "{\"name\":\"Changed\"}", "application/json", actor.csrf()).statusCode()).isIn(401, 403);
@@ -141,6 +147,87 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         assertThat(admin.send("DELETE", eventPath, null, null, null).statusCode()).isEqualTo(403);
         assertThat(node(admin.get(eventPath)).path("name").asString()).isEqualTo("Original");
     }
+    @Test void scorekeeperAssignmentPersistsAndControlsEventAndEntryAccess() throws Exception {
+        var admin = login(AccountRole.ADMIN);
+        var owner = account(AccountRole.SCOREKEEPER);
+        var ownerSession = browser();
+        assertThat(ownerSession.login(owner.getEmail(), PASSWORD, ownerSession.csrf()).statusCode()).isEqualTo(200);
+        var other = account(AccountRole.SCOREKEEPER);
+        var otherSession = browser();
+        assertThat(otherSession.login(other.getEmail(), PASSWORD, otherSession.csrf()).statusCode()).isEqualTo(200);
+        String path = path();
+        long eventId = createEvent(admin, path);
+        createEvent(admin, path);
+        String detail = path + "/" + eventId;
+        String assignment = path + "/assignScorekeeper";
+        String body = "{\"eventId\":%d,\"scorekeeperId\":%d}".formatted(eventId, owner.getId());
+
+        assertThat(ownerSession.send("PATCH", assignment, body, "application/json", ownerSession.csrf())
+                .statusCode()).isEqualTo(403);
+        assertThat(admin.send("PATCH", assignment, body, "application/json", null).statusCode()).isEqualTo(403);
+        assertThat(admin.send("PATCH", assignment, "{\"eventId\":%d}".formatted(eventId),
+                "application/json", admin.csrf()).statusCode()).isEqualTo(400);
+        assertThat(admin.send("PATCH", assignment, body, "application/json", admin.csrf()).statusCode()).isEqualTo(200);
+        assertThat(node(admin.get(detail)).path("scorekeeperId").asLong()).isEqualTo(owner.getId());
+        assertThat(node(ownerSession.get(path)).size()).isEqualTo(1);
+        assertThat(node(ownerSession.get(path)).get(0).path("eventId").asLong()).isEqualTo(eventId);
+        assertThat(ownerSession.get(detail).statusCode()).isEqualTo(200);
+        assertThat(node(otherSession.get(path)).size()).isZero();
+        assertThat(otherSession.get(detail).statusCode()).isEqualTo(403);
+        assertThat(otherSession.get(detail + "/entries").statusCode()).isEqualTo(403);
+        assertThat(otherSession.send("PATCH", detail, "{\"name\":\"Denied\"}", "application/json", otherSession.csrf())
+                .statusCode()).isEqualTo(403);
+        assertThat(otherSession.send("POST", detail + "/entries", "{\"registrationId\":1}",
+                "application/json", otherSession.csrf()).statusCode()).isEqualTo(403);
+        assertThat(ownerSession.send("PATCH", detail, "{\"name\":\"Edited\"}", "application/json", ownerSession.csrf())
+                .statusCode()).isEqualTo(200);
+        var registration = admin.send("POST", path.replace("/events", "/competitors"),
+                "{\"firstName\":\"Ava\",\"lastName\":\"Jones\"}", "application/json", admin.csrf());
+        assertThat(registration.statusCode()).isEqualTo(201);
+        assertThat(ownerSession.send("POST", detail + "/entries",
+                "{\"registrationId\":%d}".formatted(node(registration).path("registrationId").asLong()),
+                "application/json", ownerSession.csrf()).statusCode()).isEqualTo(201);
+        assertThat(node(ownerSession.get(detail + "/entries")).size()).isEqualTo(1);
+
+        String replacement = "{\"eventId\":%d,\"scorekeeperId\":%d}".formatted(eventId, other.getId());
+        assertThat(admin.send("PATCH", assignment, replacement, "application/json", admin.csrf()).statusCode()).isEqualTo(200);
+        assertThat(ownerSession.get(detail).statusCode()).isEqualTo(403);
+        assertThat(otherSession.get(detail).statusCode()).isEqualTo(200);
+
+        assertThat(admin.send("PATCH", assignment, "{\"eventId\":%d,\"scorekeeperId\":null}".formatted(eventId),
+                "application/json", admin.csrf()).statusCode()).isEqualTo(200);
+        assertThat(node(admin.get(detail)).path("scorekeeperId").isNull()).isTrue();
+        assertThat(otherSession.get(detail).statusCode()).isEqualTo(403);
+        assertThat(node(otherSession.get(path)).size()).isZero();
+    }
+
+    @Test void pendingReassignmentRevokesConcurrentEdit() throws Exception {
+        var admin = login(AccountRole.ADMIN);
+        var owner = account(AccountRole.SCOREKEEPER);
+        var replacement = account(AccountRole.SCOREKEEPER);
+        var ownerSession = browser();
+        assertThat(ownerSession.login(owner.getEmail(), PASSWORD, ownerSession.csrf()).statusCode()).isEqualTo(200);
+        String path = path();
+        long eventId = createEvent(admin, path);
+        String detail = path + "/" + eventId;
+        String assignment = "{\"eventId\":%d,\"scorekeeperId\":%d}".formatted(eventId, owner.getId());
+        assertThat(admin.send("PATCH", path + "/assignScorekeeper", assignment,
+                "application/json", admin.csrf()).statusCode()).isEqualTo(200);
+        String csrf = ownerSession.csrf();
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var edit = new TransactionTemplate(transactions).execute(status -> {
+                jdbc.update("UPDATE events SET scorekeeper_id = ? WHERE id = ?", replacement.getId(), eventId);
+                var pending = executor.submit(() -> ownerSession.send("PATCH", detail,
+                        "{\"name\":\"Denied\"}", "application/json", csrf));
+                assertThatThrownBy(() -> pending.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+                return pending;
+            });
+            assertThat(edit.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(403);
+        }
+        assertThat(node(admin.get(detail)).path("name").asString()).isNotEqualTo("Denied");
+    }
+
     @Test void restrictiveEventReferencesBlockDeletion() throws Exception {
         String path = path();
         var admin = login(AccountRole.ADMIN);

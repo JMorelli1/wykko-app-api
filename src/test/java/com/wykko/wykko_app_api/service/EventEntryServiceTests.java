@@ -11,6 +11,8 @@ import com.wykko.wykko_app_api.repository.CompetitorRepository;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
+import com.wykko.wykko_app_api.security.AccountPrincipal;
+import com.wykko.wykko_app_api.model.enums.AccountRole;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class EventEntryServiceTests {
+    AccountPrincipal admin = new AccountPrincipal(1L, "Admin", "User", "admin@example.com", AccountRole.ADMIN);
 
     TournamentRepository tournaments = mock(TournamentRepository.class);
     EventRepository events = mock(EventRepository.class);
@@ -42,8 +45,8 @@ class EventEntryServiceTests {
     void setup() {
         when(tournaments.existsById(1L)).thenReturn(true);
 
-        when(events.findByIdAndTournamentId(10L, 1L))
-                .thenReturn(Optional.of(event));
+        when(events.findByIdAndTournamentId(10L, 1L)).thenReturn(Optional.of(event));
+        when(events.findForUpdate(10L, 1L)).thenReturn(Optional.of(event));
 
         when(event.getId()).thenReturn(10L);
         when(event.getStatus()).thenReturn(EventStatus.SETUP);
@@ -73,6 +76,7 @@ class EventEntryServiceTests {
 
         var response =
                 service.create(
+                        admin,
                         1L,
                         10L,
                         new CreateEventEntryRequest(20L));
@@ -96,6 +100,7 @@ class EventEntryServiceTests {
         assertThatThrownBy(
                 () ->
                         service.create(
+                                admin,
                                 1L,
                                 10L,
                                 new CreateEventEntryRequest(20L)))
@@ -121,6 +126,7 @@ class EventEntryServiceTests {
         assertThatThrownBy(
                 () ->
                         service.create(
+                                admin,
                                 1L,
                                 10L,
                                 new CreateEventEntryRequest(20L)))
@@ -141,6 +147,7 @@ class EventEntryServiceTests {
         assertThatThrownBy(
                 () ->
                         service.create(
+                                admin,
                                 1L,
                                 10L,
                                 new CreateEventEntryRequest(20L)))
@@ -157,12 +164,12 @@ class EventEntryServiceTests {
 
     @Test
     void eventMustBelongToSelectedTournament() {
-        when(events.findByIdAndTournamentId(10L, 1L))
-                .thenReturn(Optional.empty());
+        when(events.findForUpdate(10L, 1L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(
                 () ->
                         service.create(
+                                admin,
                                 1L,
                                 10L,
                                 new CreateEventEntryRequest(20L)))
@@ -182,6 +189,7 @@ class EventEntryServiceTests {
         assertThatThrownBy(
                 () ->
                         service.create(
+                                admin,
                                 1L,
                                 10L,
                                 new CreateEventEntryRequest(null)))
@@ -204,6 +212,7 @@ class EventEntryServiceTests {
         assertThatThrownBy(
                 () ->
                         service.create(
+                                admin,
                                 1L,
                                 10L,
                                 new CreateEventEntryRequest(20L)))
@@ -223,16 +232,32 @@ class EventEntryServiceTests {
         when(entries.findByEventIdOrderByCreatedAtAsc(10L))
                 .thenReturn(List.of());
 
-        assertThat(service.list(1L, 10L)).isEmpty();
+        assertThat(service.list(admin, 1L, 10L)).isEmpty();
     }
 
     @Test
     void unknownTournamentIsRejected() {
         when(tournaments.existsById(99L)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.list(99L, 10L))
+        assertThatThrownBy(() -> service.list(admin, 99L, 10L))
                 .isInstanceOf(TournamentNotFoundException.class);
 
         verifyNoInteractions(entries);
+    }
+
+    @Test
+    void scorekeeperCannotReadOrAddEntriesOutsideAssignment() {
+        var account = new AccountPrincipal(7L, "Score", "Keeper", "score@example.com", AccountRole.SCOREKEEPER);
+        var other = mock(com.wykko.wykko_app_api.model.entity.User.class);
+        when(other.getId()).thenReturn(8L);
+        when(event.getScorekeeper()).thenReturn(null, null, other);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> service.list(account, 1L, 10L))
+                    .isInstanceOfSatisfying(EventApiException.class, ex -> assertThat(ex.getStatus()).isEqualTo(403));
+            assertThatThrownBy(() -> service.create(account, 1L, 10L, new CreateEventEntryRequest(20L)))
+                    .isInstanceOfSatisfying(EventApiException.class, ex -> assertThat(ex.getStatus()).isEqualTo(403));
+        }
+        verifyNoInteractions(entries, registrations);
     }
 }

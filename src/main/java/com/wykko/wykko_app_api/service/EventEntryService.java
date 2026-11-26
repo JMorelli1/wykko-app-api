@@ -12,6 +12,7 @@ import com.wykko.wykko_app_api.repository.CompetitorRepository;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
+import com.wykko.wykko_app_api.security.AccountPrincipal;
 import java.util.List;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -38,9 +39,9 @@ public class EventEntryService {
         this.entries = entries;
     }
 
-    public List<EventEntryResponse> list(Long tournamentId, Long eventId) {
+    public List<EventEntryResponse> list(AccountPrincipal account, Long tournamentId, Long eventId) {
         requireTournament(tournamentId);
-        requireEvent(tournamentId, eventId);
+        EventAccess.requireAssignment(requireEvent(tournamentId, eventId, false), account);
 
         return entries.findByEventIdOrderByCreatedAtAsc(eventId)
                 .stream()
@@ -50,13 +51,15 @@ public class EventEntryService {
 
     @Transactional
     public EventEntryResponse create(
+            AccountPrincipal account,
             Long tournamentId,
             Long eventId,
             CreateEventEntryRequest request) {
 
         requireTournament(tournamentId);
 
-        Event event = requireEvent(tournamentId, eventId);
+        Event event = requireEvent(tournamentId, eventId, true);
+        EventAccess.requireAssignment(event, account);
 
         if (request == null || request.registrationId() == null) {
             throw new EventApiException(
@@ -110,8 +113,8 @@ public class EventEntryService {
         }
     }
 
-    private Event requireEvent(Long tournamentId, Long eventId) {
-        return events.findByIdAndTournamentId(eventId, tournamentId)
+    private Event requireEvent(Long tournamentId, Long eventId, boolean forUpdate) {
+        return (forUpdate ? events.findForUpdate(eventId, tournamentId) : events.findByIdAndTournamentId(eventId, tournamentId))
                 .orElseThrow(() ->
                         new EventApiException(
                                 404,

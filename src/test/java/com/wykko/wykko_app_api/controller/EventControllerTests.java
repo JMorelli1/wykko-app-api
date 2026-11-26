@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,6 +50,17 @@ class EventControllerTests {
                 .andExpect(jsonPath("$.fields.length()").value(1))
                 .andExpect(jsonPath("$.fields[0].field").value("judgeCount"))
                 .andExpect(jsonPath("$.fields[0].message").value("must not be null"));
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void assignmentRequiresScorekeeperIdField() throws Exception {
+        mockMvc.perform(patch("/tournaments/1/events/assignScorekeeper")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventId\":2}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
 
         verifyNoInteractions(events);
     }
