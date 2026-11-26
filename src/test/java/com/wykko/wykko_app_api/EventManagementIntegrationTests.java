@@ -57,10 +57,12 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         assertThat(node(other.get(eventPath)).path("name").asString()).isEqualTo("New name");
         assertThat(other.get(path() + "/" + original.path("eventId").asLong()).statusCode()).isEqualTo(404);
         assertThat(other.get("/tournaments/9223372036854775807/events").statusCode()).isEqualTo(404);
-        var deleted = other.send("DELETE", eventPath, null, null, other.csrf());
-        assertThat(deleted.statusCode()).isEqualTo(200);
-        assertThat(deleted.body()).isEqualTo("Event %d deleted successfully.".formatted(original.path("eventId").asLong()));
+        assertThat(other.send("DELETE", path() + "/" + original.path("eventId").asLong(), null, null, other.csrf()).statusCode()).isEqualTo(404);
+        admin.send("POST", path, "{\"name\":\"Other event\",\"judgeCount\":3}", "application/json", admin.csrf());
+        assertThat(other.send("DELETE", eventPath, null, null, other.csrf()).statusCode()).isEqualTo(204);
         assertThat(other.get(eventPath).statusCode()).isEqualTo(404);
+        assertThat(node(other.get(path)).size()).isEqualTo(1);
+        assertThat(node(other.get(path)).path(0).path("name").asString()).isEqualTo("Other event");
     }
     @Test void ringAssignmentIsScopedAndOnlyOneEventCanClaimARing() throws Exception {
         var admin = login(AccountRole.ADMIN);
@@ -136,8 +138,32 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
             }
         }
         assertThat(admin.send("PATCH", eventPath, "{\"name\":\"Changed\"}", "application/json", null).statusCode()).isEqualTo(403);
+        assertThat(admin.send("DELETE", eventPath, null, null, null).statusCode()).isEqualTo(403);
         assertThat(node(admin.get(eventPath)).path("name").asString()).isEqualTo("Original");
     }
+    @Test void restrictiveEventReferencesBlockDeletion() throws Exception {
+        String path = path();
+        var admin = login(AccountRole.ADMIN);
+        var created = admin.send("POST", path, "{\"name\":\"Original\",\"judgeCount\":3}", "application/json", admin.csrf());
+        long eventId = node(created).path("eventId").asLong();
+        String eventPath = path + "/" + eventId;
+
+        // Stand in for entry and score tables, which are developed separately.
+        for (String table : new String[]{"test_event_entries", "test_event_scores"}) {
+            jdbc.execute("CREATE TABLE " + table + " (event_id BIGINT NOT NULL REFERENCES events(id))");
+            try {
+                jdbc.update("INSERT INTO " + table + " (event_id) VALUES (?)", eventId);
+                var blocked = admin.send("DELETE", eventPath, null, null, admin.csrf());
+                assertThat(blocked.statusCode()).isEqualTo(409);
+                assertThat(node(blocked).path("code").asString()).isEqualTo("EVENT_DELETE_BLOCKED");
+                assertThat(admin.get(eventPath).statusCode()).isEqualTo(200);
+                assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Long.class)).isEqualTo(1L);
+            } finally {
+                jdbc.execute("DROP TABLE " + table);
+            }
+        }
+    }
+
     @Test void patchUpdatesOnlySuppliedFieldsAndPersistsThem() throws Exception {
         var admin = login(AccountRole.ADMIN);
         String path = path();
