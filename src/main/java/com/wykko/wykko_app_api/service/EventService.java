@@ -123,12 +123,13 @@ public class EventService {
     @Transactional
     public EventResponse assignScorekeeper(Long tournamentId, AssignScorekeeperRequest request) {
         tournament(tournamentId);
-        Event event = event(tournamentId, request.eventId(), true);
-        var scorekeeper = request.scorekeeperId() == null ? null : users.findById(request.scorekeeperId())
+        // Match account deletion's lock order before changing a scorekeeper reference.
+        var scorekeeper = request.scorekeeperId() == null ? null : users.findForUpdate(request.scorekeeperId())
                 .orElseThrow(() -> new EventApiException(404, "SCOREKEEPER_NOT_FOUND", "Scorekeeper account not found"));
         if (scorekeeper != null && scorekeeper.getAccountRole() != AccountRole.SCOREKEEPER) {
             throw new EventApiException(400, "INVALID_INPUT", "The account must have the scorekeeper role");
         }
+        Event event = event(tournamentId, request.eventId(), true);
         event.setScorekeeper(scorekeeper);
         return save(event);
     }

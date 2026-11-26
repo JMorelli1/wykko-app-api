@@ -8,6 +8,7 @@ public enum AccountRole {
     ADMIN(Set.of(
         "users:read",
         "users:create",
+        "users:manage",
         "tournaments:manage",
         "tournaments:read",
         "competitors:read",

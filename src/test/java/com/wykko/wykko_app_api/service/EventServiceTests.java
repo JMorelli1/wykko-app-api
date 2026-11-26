@@ -73,12 +73,12 @@ class EventServiceTests {
         for (long id : new long[]{7L, 8L}) {
             User user = User.builder().accountRole(AccountRole.SCOREKEEPER).build();
             user.setId(id);
-            when(users.findById(id)).thenReturn(Optional.of(user));
+            when(users.findForUpdate(id)).thenReturn(Optional.of(user));
             assertThat(service.assignScorekeeper(1L, new AssignScorekeeperRequest(2L, id)).scorekeeperId())
                     .isEqualTo(id);
             assertThat(event.getScorekeeper()).isSameAs(user);
         }
-        when(users.findById(9L)).thenReturn(Optional.of(User.builder().accountRole(AccountRole.ADMIN).build()));
+        when(users.findForUpdate(9L)).thenReturn(Optional.of(User.builder().accountRole(AccountRole.ADMIN).build()));
         assertThatThrownBy(() -> service.assignScorekeeper(1L, new AssignScorekeeperRequest(2L, 9L)))
                 .isInstanceOfSatisfying(EventApiException.class, ex -> assertThat(ex.getStatus()).isEqualTo(400));
         assertThatThrownBy(() -> service.assignScorekeeper(1L, new AssignScorekeeperRequest(2L, 10L)))

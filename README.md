@@ -174,13 +174,31 @@ sample users without password hashes cannot log in.
 
 | Role | Permissions |
 | --- | --- |
-| Admin | `users:read`, `users:create`, `tournaments:read`, `tournaments:manage`, `competitors:manage` |
+| Admin | `users:read`, `users:create`, `users:manage`, `tournaments:read`, `tournaments:manage`, `competitors:manage` |
 | Scorekeeper | `tournaments:read`, `scores:write`, `scores:calculate`, `scores:post`, `scores:unpost` |
 
-`GET /auth/me` accepts either role; `GET /users` requires `users:read` and
-`POST /users` requires `users:create`. Scorekeepers receive `403` for either user
-endpoint. Role changes take effect on the next request, and deleted accounts lose
-access. All unlisted application routes are denied.
+`GET /auth/me` accepts either role. All unlisted application routes are denied.
+
+### User account management
+
+| Request | Permission | Result |
+| --- | --- | --- |
+| `GET /users` | `users:read` | List all users. Use `?role=scorekeeper` to list real scorekeepers. |
+| `POST /users` | `users:create` | Create an account and return it with status `201`. |
+| `GET /users/{id}` | `users:read` | Return a real scorekeeper account. |
+| `PATCH /users/{id}` | `users:manage` | Update a real scorekeeper's profile and return the updated account. |
+| `POST /users/{id}/password` | `users:manage` | Replace a real scorekeeper's password, invalidate their sessions, and return `204`. |
+| `DELETE /users/{id}` | `users:manage` | Delete a real scorekeeper, clear their event assignments, and return `204`. Events and their entries are preserved. |
+
+Creation accepts `firstName`, `lastName`, `email`, `accountRole` (`ADMIN` or
+`SCOREKEEPER`), and `initialPassword`. Last name is required for every account.
+Profile updates accept `firstName`, `lastName`, and `email`. Omitted fields
+keep their values. Supplied profile fields must be nonblank strings. Password replacement
+accepts a body with a `password` field. All writes require a CSRF token.
+
+Account-by-ID operations return `404 USER_NOT_FOUND` for missing, admin, and
+demo accounts. Duplicate emails return `409 EMAIL_EXISTS`. Signed-in
+scorekeepers receive `403` on user management routes.
 
 ## Test and build
 

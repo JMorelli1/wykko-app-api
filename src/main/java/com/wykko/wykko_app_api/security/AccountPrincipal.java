@@ -12,12 +12,16 @@ import java.util.stream.Stream;
 
 /** The only account object persisted in the security context. Never holds credentials. */
 public record AccountPrincipal(Long id, String firstName, String lastName, String email,
-                               AccountRole accountRole) implements Principal, Serializable {
+                               AccountRole accountRole, long credentialVersion) implements Principal, Serializable {
     private static final long serialVersionUID = 1L;
+
+    public AccountPrincipal(Long id, String firstName, String lastName, String email, AccountRole accountRole) {
+        this(id, firstName, lastName, email, accountRole, 0);
+    }
 
     public static AccountPrincipal from(User user) {
         return new AccountPrincipal(user.getId(), user.getFirstName(), user.getLastName(),
-                user.getEmail(), user.getAccountRole());
+                user.getEmail(), user.getAccountRole(), user.getCredentialVersion());
     }
 
     public Collection<? extends GrantedAuthority> getAuthorities() {

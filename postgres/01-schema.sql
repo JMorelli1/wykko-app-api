@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS users (
    email VARCHAR(255) UNIQUE NOT NULL,
    account_role VARCHAR(32) NOT NULL DEFAULT 'SCOREKEEPER' CHECK (account_role IN ('ADMIN', 'SCOREKEEPER')),
    password_hash VARCHAR(255),
+   credential_version BIGINT NOT NULL DEFAULT 0,
    demo_account BOOLEAN NOT NULL DEFAULT FALSE,
    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -43,7 +44,7 @@ CREATE TABLE IF NOT EXISTS events (
     CONSTRAINT fk_events_tournament FOREIGN KEY (tournament_id) REFERENCES tournaments(id),
     CONSTRAINT fk_events_ring FOREIGN KEY (ring_id, tournament_id)
         REFERENCES rings(id, tournament_id) ON DELETE SET NULL (ring_id),
-    CONSTRAINT fk_events_scorekeeper FOREIGN KEY (scorekeeper_id) REFERENCES users(id),
+    CONSTRAINT fk_events_scorekeeper FOREIGN KEY (scorekeeper_id) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT judge_count_check CHECK (judge_count > 0 AND MOD(judge_count, 2) = 1)
 );
 
