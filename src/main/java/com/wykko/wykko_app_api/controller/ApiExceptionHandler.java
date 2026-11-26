@@ -33,15 +33,9 @@ public class ApiExceptionHandler {
 
     // Handlers for authentication and user account services
 
-    @ExceptionHandler(UserAccountCreationException.class)
-    ResponseEntity<ApiError> invalidInput(UserAccountCreationException exception) {
-        log.warn("Invalid input: {}", exception.getMessage(), exception);
-        return ResponseEntity.badRequest().body(new ApiError("INVALID_INPUT", "Invalid account fields or password"));
-    }
-
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ApiError> invalidJson(HttpMessageNotReadableException exception) {
-        log.warn("Invalid JSON: {}", exception.getMessage(), exception);
+        log.warn("A request body could not be read.");
         return ResponseEntity.badRequest().body(new ApiError("INVALID_INPUT", "Invalid JSON or account role"));
     }
  
@@ -49,6 +43,12 @@ public class ApiExceptionHandler {
     ResponseEntity<ApiError> duplicateEmail(DataIntegrityViolationException exception) {
         log.warn("Duplicate email: {}", exception.getMessage(), exception);
         return ResponseEntity.status(409).body(new ApiError("EMAIL_EXISTS", "An account with that email already exists"));
+    }
+
+    @ExceptionHandler(UserApiException.class)
+    ResponseEntity<ValidationApiError> userError(UserApiException exception) {
+        return ResponseEntity.status(exception.status()).body(new ValidationApiError(
+                exception.code(), exception.getMessage(), exception.fields()));
     }
 
     // Handlers for competitor services

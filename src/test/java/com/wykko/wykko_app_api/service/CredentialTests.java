@@ -6,10 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 
+import com.wykko.wykko_app_api.exception.UserApiException;
 import com.wykko.wykko_app_api.model.dto.CreateAccountRequest;
 import com.wykko.wykko_app_api.model.enums.AccountRole;
 import com.wykko.wykko_app_api.repository.UserRepository;
@@ -39,13 +41,18 @@ class CredentialTests {
     }
 
     @Test
-    void duplicateConstraintRacesAreNotConvertedToSuccess() {
+    void duplicateConstraintRacesReturnEmailConflict() {
         var repository = mock(UserRepository.class);
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var service = new UserService(repository, PasswordEncoderFactories.createDelegatingPasswordEncoder(), factory.getValidator());
-            when(repository.save(any())).thenThrow(new DataIntegrityViolationException("duplicate email"));
+            var constraint = mock(ConstraintViolationException.class);
+            when(constraint.getConstraintName()).thenReturn("users_email_key");
+            when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("duplicate email", constraint));
             assertThatThrownBy(() -> service.createAccount(new CreateAccountRequest("A", "B", "race@example.com",
-                    AccountRole.ADMIN, "password"))).isInstanceOf(DataIntegrityViolationException.class);
+                    AccountRole.ADMIN, "password"))).isInstanceOfSatisfying(UserApiException.class, exception -> {
+                        assertThat(exception.status()).isEqualTo(409);
+                        assertThat(exception.code()).isEqualTo("EMAIL_EXISTS");
+                    });
         }
     }
 }

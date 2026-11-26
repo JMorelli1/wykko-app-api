@@ -35,7 +35,10 @@ public class SessionAccountFilter extends OncePerRequestFilter {
             var session = request.getSession(false);
             AccountPrincipal refreshed = null;
             if (authentication.getPrincipal() instanceof AccountPrincipal principal && SessionLifetime.valid(session, clock)) {
-                refreshed = users.findById(principal.id()).filter(demos::eligible).map(AccountPrincipal::from).orElse(null);
+                refreshed = users.findById(principal.id())
+                        .filter(demos::eligible)
+                        .filter(user -> user.getCredentialVersion() == principal.credentialVersion())
+                        .map(AccountPrincipal::from).orElse(null);
             }
             if (refreshed == null) {
                 if (session != null) session.invalidate();

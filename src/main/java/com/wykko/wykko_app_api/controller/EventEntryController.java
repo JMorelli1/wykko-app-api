@@ -1,5 +1,8 @@
 package com.wykko.wykko_app_api.controller;
 
+import com.wykko.wykko_app_api.security.AccountPrincipal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+
 import com.wykko.wykko_app_api.model.dto.CreateEventEntryRequest;
 import com.wykko.wykko_app_api.model.dto.EventEntryResponse;
 import com.wykko.wykko_app_api.service.EventEntryService;
@@ -24,18 +27,16 @@ public class EventEntryController {
     }
 
     @GetMapping
-    public List<EventEntryResponse> list(
-            @PathVariable Long tournamentId,
+    public List<EventEntryResponse> list(@AuthenticationPrincipal AccountPrincipal account, @PathVariable Long tournamentId,
             @PathVariable Long eventId) {
-        return eventEntries.list(tournamentId, eventId);
+        return eventEntries.list(account, tournamentId, eventId);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public EventEntryResponse create(
-            @PathVariable Long tournamentId,
+    public EventEntryResponse create(@AuthenticationPrincipal AccountPrincipal account, @PathVariable Long tournamentId,
             @PathVariable Long eventId,
             @RequestBody CreateEventEntryRequest request) {
-        return eventEntries.create(tournamentId, eventId, request);
+        return eventEntries.create(account, tournamentId, eventId, request);
     }
 }

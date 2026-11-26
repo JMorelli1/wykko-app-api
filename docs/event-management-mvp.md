@@ -4,7 +4,7 @@ Branch: `codex/event-management-mvp`, based on CK46 commit d63a882.
 Original checkout remains on main. This working copy is independent.
 
 ## UI contract for review
-All routes require an administrator session (existing tournaments:manage permission).
+Event routes require a valid session. Administrators can manage all tournament events.
 POST, PATCH and DELETE also require the existing X-CSRF-TOKEN header.
 
 - POST /tournaments/{tournamentId}/events: JSON {"name":"Open forms","judgeCount":3}; returns 201 and Location.
@@ -18,7 +18,8 @@ Only name and judgeCount are mapped from requests; other fields cannot change st
 Names are stripped of surrounding whitespace; blank, over 255 characters, or NUL-containing names return 400 INVALID_INPUT. Missing names are invalid for POST and preserve the existing name for PATCH.
 Unknown tournament: 404 TOURNAMENT_NOT_FOUND. Missing or foreign event: 404 EVENT_NOT_FOUND.
 Save failure: 500 EVENT_SAVE_FAILED. Existing login/CSRF error formats are preserved.
-Reads currently follow CK46 administrator-only policy too.
+- PATCH /tournaments/{tournamentId}/events/assignScorekeeper accepts both `eventId` and `scorekeeperId` and returns the updated event. Only administrators may assign or replace a scorekeeper. Send an explicit null `scorekeeperId` to clear the assignment.
+- Scorekeepers use the same tournament event list and detail URLs. Their list includes only their assignments. They can edit the name and judge count and list or add entries on their assigned events. Direct reads and edits of unassigned events or events assigned to someone else return `403 FORBIDDEN`.
 
 ## Database setup
 Fresh databases use postgres/01-schema.sql. Existing CK46 databases need docs/event-management-existing-database.sql applied once before running this version. Databases that already have events but lack judge_count also need docs/event-judge-count-existing-database.sql applied once. Fresh databases already include this column. The application validates schema; it does not migrate it automatically. No existing database was changed during implementation.

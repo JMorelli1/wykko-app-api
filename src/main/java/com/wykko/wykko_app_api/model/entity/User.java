@@ -44,6 +44,8 @@ public class User {
     @Column(nullable = false)
     @ColumnDefault("false")
     private boolean demoAccount;
+    @Column(nullable = false)
+    private long credentialVersion;
     @CreationTimestamp
     private Date createdAt;
 
