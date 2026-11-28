@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+import com.wykko.wykko_app_api.model.dto.PatchTournamentRequest;
+import jakarta.persistence.EntityNotFoundException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,6 +83,35 @@ public class TournamentService {
     public TournamentResponse getTournament(Long id) {
         Tournament foundTournament = tournamentRepository.findById(id).orElseThrow(() -> new TournamentNotFoundException(id));
         return TournamentResponse.from(foundTournament);
+    }
+
+    @Transactional
+    public TournamentResponse patchTournament(Long id, PatchTournamentRequest request) {
+        // Might need to check for empty request
+
+        // Tournament
+        Tournament tournament = tournamentRepository.findById(id).orElseThrow(() -> new TournamentNotFoundException(id));
+
+        if (request.name() != null) {
+            tournament.setName(request.name().trim());
+        }
+        if (request.venue() != null) {
+            tournament.setVenue(request.venue().trim());
+        }
+        if (request.startTimestamp() != null) {
+            tournament.setStartTimestamp(request.startTimestamp());
+        }
+
+        Tournament updatedTournament = tournamentRepository.save(tournament);
+
+//        return new TournamentResponse(
+//                updatedTournament.getId(),
+//                updatedTournament.getName(),
+//                updatedTournament.getVenue(),
+//                updatedTournament.getStartTimestamp().atOffset()
+//        );
+        return TournamentResponse.from(updatedTournament);
+
     }
 
     private static Instant parseStart(String value, List<FieldIssue> issues) {
