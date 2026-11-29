@@ -15,12 +15,14 @@ import com.wykko.wykko_app_api.repository.TournamentRepository;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
 import java.util.List;
 import org.hibernate.exception.ConstraintViolationException;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
+@RequiredArgsConstructor
 public class EventEntryService {
 
     private final TournamentRepository tournaments;
@@ -28,16 +30,6 @@ public class EventEntryService {
     private final CompetitorRepository registrations;
     private final EventEntryRepository entries;
 
-    public EventEntryService(
-            TournamentRepository tournaments,
-            EventRepository events,
-            CompetitorRepository registrations,
-            EventEntryRepository entries) {
-        this.tournaments = tournaments;
-        this.events = events;
-        this.registrations = registrations;
-        this.entries = entries;
-    }
 
     public List<EventEntryResponse> list(AccountPrincipal account, Long tournamentId, Long eventId) {
         requireTournament(tournamentId);
@@ -89,12 +81,11 @@ public class EventEntryService {
                     "Competitor is already entered in this event");
         }
 
+        EventEntry saved;
         try {
-            EventEntry saved =
+            saved =
                     entries.saveAndFlush(
                             new EventEntry(event, registration));
-
-            return EventEntryResponse.from(saved);
         } catch (DataIntegrityViolationException exception) {
             if (exception.getCause() instanceof ConstraintViolationException violation
                     && "event_entries_event_id_fkey".equals(violation.getConstraintName())) {
@@ -105,6 +96,8 @@ public class EventEntryService {
                     "DUPLICATE_EVENT_ENTRY",
                     "Competitor is already entered in this event");
         }
+        event.invalidateDraft();
+        return EventEntryResponse.from(saved);
     }
 
     private void requireTournament(Long tournamentId) {

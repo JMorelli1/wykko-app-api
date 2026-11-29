@@ -22,7 +22,7 @@ Save failure: 500 EVENT_SAVE_FAILED. Existing login/CSRF error formats are prese
 - Scorekeepers use the same tournament event list and detail URLs. Their list includes only their assignments. They can edit the name and judge count and list or add entries on their assigned events. Direct reads and edits of unassigned events or events assigned to someone else return `403 FORBIDDEN`.
 
 ## Database setup
-Fresh databases use postgres/01-schema.sql. Existing CK46 databases need docs/event-management-existing-database.sql applied once before running this version. Databases that already have events but lack judge_count also need docs/event-judge-count-existing-database.sql applied once. Fresh databases already include this column. The application validates schema; it does not migrate it automatically. No existing database was changed during implementation.
+Development rebuilds create a fresh database from the initialization scripts in `postgres/`. See the [Compose setup](../README.md#run-with-docker-compose-instead).
 
 ## Deletion
 DELETE /tournaments/{tournamentId}/events/{eventId} returns 204. A missing tournament or an event outside the selected tournament returns 404.

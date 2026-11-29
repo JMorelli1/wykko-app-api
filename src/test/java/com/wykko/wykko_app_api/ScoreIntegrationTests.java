@@ -1,10 +1,12 @@
 package com.wykko.wykko_app_api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.wykko.wykko_app_api.model.entity.User;
 import com.wykko.wykko_app_api.model.enums.AccountRole;
 import com.wykko.wykko_app_api.support.SessionHttpTestSupport;
+import java.math.BigDecimal;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
@@ -146,6 +148,22 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
     }
 
     @Test
+    void allScoreRoutesReturnEventNotFoundForAMissingTournament() throws Exception {
+        var user = account(AccountRole.SCOREKEEPER);
+        var owner = login(user);
+        long tournamentId = tournament();
+        var event = event(tournamentId, user.getId(), ring(tournamentId), 1);
+        var entry = entry(event);
+        var missing = new ScoringEvent(Long.MAX_VALUE, event.eventId());
+        var entryAtMissingTournament = new Entry(missing, entry.entryId(), entry.registrationId());
+        String csrf = owner.csrf();
+
+        assertError(owner.get(missing.scores()), 404, "EVENT_NOT_FOUND");
+        assertError(save(owner, entryAtMissingTournament, 1, "9", csrf), 404, "EVENT_NOT_FOUND");
+        assertError(calculate(owner, missing, csrf), 404, "EVENT_NOT_FOUND");
+    }
+
+    @Test
     void concurrentWritesOfTheSameChairAndValueCommitOnce() throws Exception {
         var user = account(AccountRole.SCOREKEEPER);
         var owner = login(user);
@@ -236,6 +254,145 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         assertThat(node(owner.get(next.path())).path("status").asString()).isEqualTo("IN_PROGRESS");
     }
 
+    @Test
+    void calculationRequiresAssignmentCsrfAndCompleteScores() throws Exception {
+        var user = account(AccountRole.SCOREKEEPER);
+        var owner = login(user);
+        var other = login(account(AccountRole.SCOREKEEPER));
+        var admin = login(account(AccountRole.ADMIN));
+        var anonymous = browser();
+        long tournamentId = tournament();
+        var event = event(tournamentId, user.getId(), ring(tournamentId), 1);
+        String csrf = owner.csrf();
+
+        assertError(calculate(anonymous, event, anonymous.csrf()), 401, "UNAUTHENTICATED");
+        assertError(calculate(owner, event, null), 403, "INVALID_CSRF");
+        assertError(calculate(other, event, other.csrf()), 403, "FORBIDDEN");
+        assertError(calculate(admin, event, admin.csrf()), 403, "FORBIDDEN");
+        assertError(calculate(owner, new ScoringEvent(tournament(), event.eventId()), csrf), 404, "EVENT_NOT_FOUND");
+        assertError(calculate(owner, event, csrf), 409, "EVENT_EMPTY");
+        var entry = entry(event);
+        assertError(calculate(owner, event, csrf), 409, "INCOMPLETE_SCORES");
+
+        assertThat(save(owner, entry, 1, "0", csrf).statusCode()).isEqualTo(201);
+        var calculation = calculate(owner, event, csrf);
+        assertThat(calculation.statusCode()).isEqualTo(200);
+        var body = node(calculation);
+        assertThat(body.path("eventId").asLong()).isEqualTo(event.eventId());
+        assertThat(body.path("judgeCount").asInt()).isEqualTo(1);
+        assertThat(body.has("calculationId")).isFalse();
+        assertThat(body.path("standings").size()).isEqualTo(1);
+        var standing = body.path("standings").get(0);
+        assertThat(standing.path("eventEntryId").asLong()).isEqualTo(entry.entryId());
+        assertThat(standing.path("registrationId").asLong()).isEqualTo(entry.registrationId());
+        assertThat(standing.path("firstName").asString()).isEqualTo("Ava");
+        assertThat(standing.path("lastName").asString()).isEqualTo("Jones");
+        assertThat(standing.path("placementTotal").asLong()).isEqualTo(10);
+        assertThat(standing.path("average").decimalValue()).isEqualByComparingTo("10");
+        assertThat(standing.path("place").asInt()).isEqualTo(1);
+        assertThat(node(owner.get(event.path())).path("status").asString()).isEqualTo("IN_PROGRESS");
+    }
+
+    @Test
+    void storesAndReturnsEveryEntryIncludingUnrankedEntriesAndFourthPlaceTies() throws Exception {
+        var user = account(AccountRole.SCOREKEEPER);
+        var owner = login(user);
+        long tournamentId = tournament();
+        var event = event(tournamentId, user.getId(), ring(tournamentId), 3);
+        String csrf = owner.csrf();
+        int[][] scores = {{9, 9, 9}, {8, 8, 8}, {7, 7, 7}, {6, 5, 4}, {5, 6, 5}, {4, 4, 6}, {3, 3, 3}};
+        for (int[] rawScores : scores) {
+            var entry = entry(event);
+            for (int chair = 1; chair <= rawScores.length; chair++) {
+                assertThat(save(owner, entry, chair, Integer.toString(rawScores[chair - 1]), csrf).statusCode())
+                        .isEqualTo(201);
+            }
+        }
+
+        var response = calculate(owner, event, csrf);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var body = node(response);
+        var standings = body.path("standings");
+        List<Integer> places = new ArrayList<>();
+        standings.forEach(row -> places.add(row.path("place").isNull() ? null : row.path("place").asInt()));
+        assertThat(places).containsExactly(1, 2, 3, 4, 4, 4, null);
+        assertThat(standings.get(6).path("placementTotal").asLong()).isZero();
+        assertThat(standings.get(6).path("average").decimalValue()).isEqualByComparingTo("0");
+
+        var draft = storedResults(event);
+        assertThat(draft).extracting(StoredResult::place, StoredResult::total)
+                .containsExactly(tuple(1, 30L), tuple(2, 24L), tuple(3, 18L), tuple(4, 4L), tuple(4, 4L),
+                        tuple(4, 4L), tuple(null, 0L));
+        assertThat(draft.get(3).average()).isBetween(new BigDecimal("1.333333"), new BigDecimal("1.333334"));
+    }
+
+    @Test
+    void setupChangesInvalidateTheDraft() throws Exception {
+        var user = account(AccountRole.SCOREKEEPER);
+        var owner = login(user);
+        var event = event(tournament(), user.getId(), null, 1);
+        String csrf = owner.csrf();
+        var second = entry(event);
+        // Only setup permits changes to the panel or roster. Prepare an event with a draft in that state.
+        jdbc.update("UPDATE events SET result_state = 'DRAFT' WHERE id = ?", event.eventId());
+        assertThat(owner.send("PATCH", event.path(), "{\"judgeCount\":3}", "application/json", csrf).statusCode())
+                .isEqualTo(200);
+        assertThat(resultState(owner, event)).isEqualTo("STALE");
+
+        jdbc.update("UPDATE events SET result_state = 'DRAFT' WHERE id = ?", event.eventId());
+        jdbc.update("DELETE FROM event_entries WHERE id = ?", second.entryId());
+        assertThat(owner.send("POST", event.path() + "/entries", "{\"registrationId\":" + second.registrationId() + "}",
+                "application/json", csrf).statusCode()).isEqualTo(201);
+        assertThat(resultState(owner, event)).isEqualTo("STALE");
+    }
+
+    @Test
+    void rollsBackDraftReplacementIfAnInsertFails() throws Exception {
+        var user = account(AccountRole.SCOREKEEPER);
+        var owner = login(user);
+        long tournamentId = tournament();
+        var event = event(tournamentId, user.getId(), ring(tournamentId), 1);
+        var entry = entry(event);
+        String csrf = owner.csrf();
+        assertThat(save(owner, entry, 1, "8", csrf).statusCode()).isEqualTo(201);
+        assertThat(calculate(owner, event, csrf).statusCode()).isEqualTo(200);
+        assertThat(save(owner, entry, 1, "9", csrf).statusCode()).isEqualTo(200);
+        var staleRows = storedResults(event);
+        assertThat(staleRows).hasSize(1);
+        assertThat(resultState(owner, event)).isEqualTo("STALE");
+
+        jdbc.execute("""
+                ALTER TABLE event_results ADD CONSTRAINT test_reject_result_insert
+                CHECK (event_id <> %d) NOT VALID
+                """.formatted(event.eventId()));
+        try {
+            assertError(calculate(owner, event, csrf), 500, "CALCULATION_SAVE_FAILED");
+            assertThat(storedResults(event)).isEqualTo(staleRows);
+            assertThat(resultState(owner, event)).isEqualTo("STALE");
+        } finally {
+            jdbc.execute("ALTER TABLE event_results DROP CONSTRAINT test_reject_result_insert");
+        }
+        assertThat(calculate(owner, event, csrf).statusCode()).isEqualTo(200);
+        assertThat(resultState(owner, event)).isEqualTo("DRAFT");
+    }
+
+    private List<StoredResult> storedResults(ScoringEvent event) {
+        return jdbc.query("""
+                SELECT id, final_rank, total_placement_points, avg_placement_points
+                FROM event_results WHERE event_id = ?
+                ORDER BY final_rank NULLS LAST, event_entry_id
+                """, (row, index) -> new StoredResult(row.getLong("id"), row.getObject("final_rank", Integer.class),
+                row.getLong("total_placement_points"), row.getBigDecimal("avg_placement_points")), event.eventId());
+    }
+
+    private String resultState(Browser owner, ScoringEvent event) throws Exception {
+        return node(owner.get(event.path())).path("resultState").asString();
+    }
+
+    private HttpResponse<String> calculate(Browser browser, ScoringEvent event, String csrf) throws Exception {
+        return browser.send("POST", event.scores() + "/calculate", null, null, csrf);
+    }
+
     private long tournament() {
         long tournamentId = jdbc.queryForObject(
                 "INSERT INTO tournaments (name, venue, start_timestamp) VALUES ('Scoring', 'Venue', now()) RETURNING id",
@@ -302,4 +459,6 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
     }
 
     private record Entry(ScoringEvent event, long entryId, long registrationId) {}
+
+    private record StoredResult(long id, Integer place, long total, BigDecimal average) {}
 }

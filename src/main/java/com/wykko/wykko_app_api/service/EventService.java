@@ -80,7 +80,10 @@ public class EventService {
             throw new EventApiException(409, "JUDGE_COUNT_LOCKED", "Judge count cannot change after scoring starts");
         }
         event.setName(name);
-        event.setJudgeCount(judgeCount);
+        if (judgeCount != event.getJudgeCount()) {
+            event.setJudgeCount(judgeCount);
+            event.invalidateDraft();
+        }
         return save(event);
     }
 

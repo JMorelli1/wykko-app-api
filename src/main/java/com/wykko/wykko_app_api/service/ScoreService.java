@@ -1,19 +1,31 @@
 package com.wykko.wykko_app_api.service;
 
 import com.wykko.wykko_app_api.exception.EventApiException;
-import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
+import com.wykko.wykko_app_api.model.dto.CalculationResponse;
 import com.wykko.wykko_app_api.model.dto.ScoreResponse;
 import com.wykko.wykko_app_api.model.entity.Event;
+import com.wykko.wykko_app_api.model.entity.EventEntry;
+import com.wykko.wykko_app_api.model.entity.EventResult;
 import com.wykko.wykko_app_api.model.entity.Score;
 import com.wykko.wykko_app_api.model.enums.EventStatus;
+import com.wykko.wykko_app_api.model.enums.ResultState;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
+import com.wykko.wykko_app_api.repository.EventResultRepository;
 import com.wykko.wykko_app_api.repository.ScoreRepository;
-import com.wykko.wykko_app_api.repository.TournamentRepository;
 import com.wykko.wykko_app_api.repository.UserRepository;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
+import com.wykko.wykko_app_api.service.StandingsCalculator.JudgeScore;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,14 +36,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ScoreService {
-    private final TournamentRepository tournaments;
     private final EventRepository events;
     private final EventEntryRepository entries;
     private final ScoreRepository scores;
     private final UserRepository users;
+    private final EventResultRepository results;
 
     public List<ScoreResponse> list(AccountPrincipal account, Long tournamentId, Long eventId) {
-        requireTournament(tournamentId);
         EventAccess.requireAssignment(requireEvent(tournamentId, eventId, false), account);
         return scores.findByEventIdOrderByEntryIdAscJudgeChairNumberAsc(eventId)
                 .stream().map(ScoreResponse::from).toList();
@@ -40,32 +51,35 @@ public class ScoreService {
     @Transactional
     public SavedScore save(AccountPrincipal account, Long tournamentId, Long eventId,
             Long eventEntryId, int judgeChairNumber, BigDecimal value) {
-        requireTournament(tournamentId);
         // Assignment and account deletion take the user lock before the event lock.
         var scorekeeper = users.findForUpdate(account.id()).orElseThrow(() ->
                 new EventApiException(403, "FORBIDDEN", "Insufficient permissions"));
-        Event event = requireEvent(tournamentId, eventId, true);
-        EventAccess.requireAssignment(event, account);
+        Event event = lockAssignedEvent(account, tournamentId, eventId);
         var entry = entries.findByIdAndEventId(eventEntryId, eventId).orElseThrow(() ->
                 new EventApiException(404, "EVENT_ENTRY_NOT_FOUND", "Entry not found in the selected event"));
 
         requireEditableChair(event, judgeChairNumber);
-        var existing = scores.findByEventIdAndEntryIdAndJudgeChairNumber(eventId, eventEntryId, judgeChairNumber);
-        if (existing.isPresent() && existing.get().getValue().compareTo(value) == 0) {
-            return new SavedScore(ScoreResponse.from(existing.get()), false);
+        Score score = scores.findByEventIdAndEntryIdAndJudgeChairNumber(eventId, eventEntryId, judgeChairNumber)
+                .orElse(null);
+        // A repeated save of the same numeric score leaves the current draft valid.
+        if (score != null && score.getValue().compareTo(value) == 0) {
+            return new SavedScore(ScoreResponse.from(score), false);
         }
 
         BigDecimal storedValue = value.setScale(3);
-        Score score = existing.orElseGet(() -> new Score(entry, judgeChairNumber, storedValue, scorekeeper));
-        if (existing.isPresent()) {
+        boolean created = score == null;
+        if (created) {
+            score = new Score(entry, judgeChairNumber, storedValue, scorekeeper);
+        } else {
             score.correct(storedValue, scorekeeper);
         }
         if (event.getStatus() == EventStatus.SETUP) {
             event.setStatus(EventStatus.IN_PROGRESS);
         }
+        event.invalidateDraft();
         try {
             Score saved = scores.saveAndFlush(score);
-            return new SavedScore(ScoreResponse.from(saved), existing.isEmpty());
+            return new SavedScore(ScoreResponse.from(saved), created);
         } catch (DataAccessException ex) {
             if (ex instanceof DataIntegrityViolationException violation
                     && PersistenceConstraints.matches(violation, "uk_scores_event_chair_score")) {
@@ -76,10 +90,39 @@ public class ScoreService {
         }
     }
 
-    private void requireTournament(Long tournamentId) {
-        if (!tournaments.existsById(tournamentId)) {
-            throw new TournamentNotFoundException(tournamentId);
+    @Transactional
+    public CalculationResponse calculate(AccountPrincipal account, Long tournamentId, Long eventId) {
+        Event event = lockAssignedEvent(account, tournamentId, eventId);
+        Map<Long, EventEntry> entriesById = indexEntries(eventId);
+        var scoresByChair = loadCompleteScores(event, entriesById.keySet());
+        var draft = StandingsCalculator.calculate(entriesById.keySet(), scoresByChair).stream()
+                .map(placement -> new EventResult(entriesById.get(placement.entryId()), placement.total(), placement.place()))
+                .toList();
+        replaceDraft(event, draft);
+        return CalculationResponse.from(draft);
+    }
+
+    private Event lockAssignedEvent(AccountPrincipal account, Long tournamentId, Long eventId) {
+        // The event row lock makes score edits and standings updates wait for each other's transactions.
+        Event event = requireEvent(tournamentId, eventId, true);
+        EventAccess.requireAssignment(event, account);
+        return event;
+    }
+
+    private void replaceDraft(Event event, List<EventResult> draft) {
+        try {
+            // Delete the old rows first because the database allows only one result per entry.
+            results.deleteForEvent(event.getId());
+            event.setResultState(ResultState.DRAFT);
+            results.saveAllAndFlush(draft);
+        } catch (DataAccessException ex) {
+            throw new EventApiException(500, "CALCULATION_SAVE_FAILED", "The calculated standings could not be saved", ex);
         }
+    }
+
+    private Map<Long, EventEntry> indexEntries(Long eventId) {
+        return entries.findByEventIdOrderByCreatedAtAsc(eventId).stream()
+                .collect(Collectors.toMap(EventEntry::getId, Function.identity()));
     }
 
     private Event requireEvent(Long tournamentId, Long eventId, boolean forUpdate) {
@@ -97,6 +140,30 @@ public class ScoreService {
         if (judgeChairNumber < 1 || judgeChairNumber > event.getJudgeCount()) {
             throw new EventApiException(400, "INVALID_INPUT", "Judge chair must be between 1 and " + event.getJudgeCount());
         }
+    }
+
+    private Collection<List<JudgeScore>> loadCompleteScores(Event event, Set<Long> entryIds) {
+        if (entryIds.isEmpty()) {
+            throw new EventApiException(409, "EVENT_EMPTY", "Add at least one competitor before calculating results");
+        }
+
+        int judgeCount = event.getJudgeCount();
+        var savedScores = scores.findByEventIdOrderByEntryIdAscJudgeChairNumberAsc(event.getId());
+        Map<Integer, List<JudgeScore>> scoresByChair = new HashMap<>();
+        for (Score score : savedScores) {
+            int chair = score.getJudgeChairNumber();
+            Long entryId = score.getEntry().getId();
+            if (chair >= 1 && chair <= judgeCount && entryIds.contains(entryId)) {
+                scoresByChair.computeIfAbsent(chair, ignored -> new ArrayList<>())
+                        .add(new JudgeScore(entryId, score.getValue()));
+            }
+        }
+        // The database allows one score per entry per chair, so counting scores checks that each judge scored everyone.
+        if (scoresByChair.size() != judgeCount
+                || scoresByChair.values().stream().anyMatch(chairScores -> chairScores.size() != entryIds.size())) {
+            throw new EventApiException(409, "INCOMPLETE_SCORES", "Every competitor needs a score from every judge");
+        }
+        return scoresByChair.values();
     }
 
     public record SavedScore(ScoreResponse score, boolean created) {}

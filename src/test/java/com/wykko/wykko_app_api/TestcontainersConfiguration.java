@@ -19,7 +19,8 @@ public class TestcontainersConfiguration {
             "02-data.sql",
             "03-sessions.sql",
             "04-event-entries.sql",
-            "05-scores.sql"
+            "05-scores.sql",
+            "06-event-results.sql"
         ));
   }
 }

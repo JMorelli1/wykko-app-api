@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS events (
     tournament_id BIGINT NOT NULL,
     name VARCHAR(255) NOT NULL CHECK (btrim(name) <> ''),
     status VARCHAR(255) NOT NULL DEFAULT 'SETUP',
+    result_state VARCHAR(9) CHECK (result_state IN ('DRAFT', 'PUBLISHED', 'STALE')),
     judge_count INT NOT NULL DEFAULT 3,
     ring_id BIGINT,
     scorekeeper_id BIGINT,
