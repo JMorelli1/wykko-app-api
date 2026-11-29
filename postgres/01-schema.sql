@@ -35,9 +35,9 @@ CREATE TABLE IF NOT EXISTS events (
     id BIGSERIAL PRIMARY KEY,
     tournament_id BIGINT NOT NULL,
     name VARCHAR(255) NOT NULL CHECK (btrim(name) <> ''),
-    status VARCHAR(255) NOT NULL DEFAULT 'SETUP' CHECK (status IN ('SETUP', 'IN_PROGRESS', 'COMPLETE')),
+    status VARCHAR(255) NOT NULL DEFAULT 'SETUP',
     judge_count INT NOT NULL DEFAULT 3,
-    ring_id BIGINT CONSTRAINT uk_events_ring UNIQUE,
+    ring_id BIGINT,
     scorekeeper_id BIGINT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (id, tournament_id),
@@ -45,8 +45,13 @@ CREATE TABLE IF NOT EXISTS events (
     CONSTRAINT fk_events_ring FOREIGN KEY (ring_id, tournament_id)
         REFERENCES rings(id, tournament_id) ON DELETE SET NULL (ring_id),
     CONSTRAINT fk_events_scorekeeper FOREIGN KEY (scorekeeper_id) REFERENCES users(id) ON DELETE SET NULL,
-    CONSTRAINT judge_count_check CHECK (judge_count > 0 AND MOD(judge_count, 2) = 1)
+    CONSTRAINT judge_count_check CHECK (judge_count > 0 AND MOD(judge_count, 2) = 1),
+    CONSTRAINT events_status_check CHECK (status IN ('SETUP', 'IN_PROGRESS', 'FINISHED')),
+    CONSTRAINT events_scoring_ring_check CHECK (status = 'SETUP' OR ring_id IS NOT NULL)
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_events_ring ON events (ring_id)
+    WHERE ring_id IS NOT NULL AND status <> 'FINISHED';
 
 CREATE TABLE IF NOT EXISTS competitors (
     id BIGSERIAL PRIMARY KEY,

@@ -7,6 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.wykko.wykko_app_api.exception.EventApiException;
 import com.wykko.wykko_app_api.exception.RingDeleteException;
 import com.wykko.wykko_app_api.exception.RingNotFoundException;
 import com.wykko.wykko_app_api.exception.RingSaveException;
@@ -77,6 +78,10 @@ public class RingService {
             ringRepository.delete(ring);
             ringRepository.flush();
         } catch (DataAccessException ex) {
+            if (ex instanceof DataIntegrityViolationException violation
+                    && PersistenceConstraints.matches(violation, "events_scoring_ring_check")) {
+                throw new EventApiException(409, "RING_DELETE_BLOCKED", "This ring is assigned to an event that has started");
+            }
             log.error("Could not delete ring {} in tournament {}", ringId, tournamentId, ex);
             throw new RingDeleteException(ex);
         }
