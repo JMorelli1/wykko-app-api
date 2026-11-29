@@ -6,6 +6,7 @@ import java.util.Objects;
 
 import com.wykko.wykko_app_api.model.entity.Event;
 import com.wykko.wykko_app_api.model.enums.EventStatus;
+import com.wykko.wykko_app_api.model.enums.ResultState;
 
 public record EventResponse(
     Long eventId,
@@ -15,6 +16,7 @@ public record EventResponse(
     String name,
     int judgeCount,
     EventStatus status,
+    ResultState resultState,
     Long scorekeeperId,
     RingResponse ring,
     Instant createdAt
@@ -28,6 +30,7 @@ public record EventResponse(
             event.getName(),
             event.getJudgeCount(),
             event.getStatus(),
+            event.getResultState(),
             Objects.isNull(event.getScorekeeper()) ? null : event.getScorekeeper().getId(),
             event.getRing() == null ? null : RingResponse.from(event.getRing()),
             event.getCreatedAt());

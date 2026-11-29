@@ -80,7 +80,10 @@ public class EventService {
             throw new EventApiException(409, "JUDGE_COUNT_LOCKED", "Judge count cannot change after scoring starts");
         }
         event.setName(name);
-        event.setJudgeCount(judgeCount);
+        if (judgeCount != event.getJudgeCount()) {
+            event.setJudgeCount(judgeCount);
+            event.invalidateDraft();
+        }
         return save(event);
     }
 
@@ -108,7 +111,7 @@ public class EventService {
         tournament(tournamentId);
         Event event = event(tournamentId, eventId, true);
         if (event.getStatus() == EventStatus.FINISHED) {
-            throw new EventApiException(409, "EVENT_RING_LOCKED", "The ring cannot change after posting");
+            throw new EventApiException(409, "EVENT_RING_LOCKED", "The ring cannot change after an event finishes");
         }
         Ring ring = ringRepository.findByTournamentIdAndId(tournamentId, ringId)
                 .orElseThrow(() -> new RingNotFoundException(ringId));

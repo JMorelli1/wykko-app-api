@@ -20,10 +20,11 @@ import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.model.entity.User;
 import com.wykko.wykko_app_api.model.enums.AccountRole;
 import com.wykko.wykko_app_api.model.enums.EventStatus;
+import com.wykko.wykko_app_api.model.enums.ResultState;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
+import com.wykko.wykko_app_api.repository.EventResultRepository;
 import com.wykko.wykko_app_api.repository.ScoreRepository;
-import com.wykko.wykko_app_api.repository.TournamentRepository;
 import com.wykko.wykko_app_api.repository.UserRepository;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
 import jakarta.validation.Validation;
@@ -45,12 +46,12 @@ class ScoreServiceTests {
     private static final long REGISTRATION_ID = 4L;
     private static final long SCOREKEEPER_ID = 5L;
 
-    private final TournamentRepository tournaments = mock(TournamentRepository.class);
     private final EventRepository events = mock(EventRepository.class);
     private final EventEntryRepository entries = mock(EventEntryRepository.class);
     private final ScoreRepository scores = mock(ScoreRepository.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final ScoreService service = new ScoreService(tournaments, events, entries, scores, users);
+    private final ScoreService service = new ScoreService(events, entries, scores, users,
+            mock(EventResultRepository.class));
 
     private final Tournament tournament = Tournament.builder().name("Tournament").build();
     private final Event event = new Event(tournament, "Forms", 5);
@@ -67,7 +68,6 @@ class ScoreServiceTests {
         event.setRing(Ring.builder().name("Ring A").tournament(tournament).build());
         scorekeeper.setId(SCOREKEEPER_ID);
         event.setScorekeeper(scorekeeper);
-        when(tournaments.existsById(TOURNAMENT_ID)).thenReturn(true);
         when(users.findForUpdate(SCOREKEEPER_ID)).thenReturn(Optional.of(scorekeeper));
         when(events.findForUpdate(EVENT_ID, TOURNAMENT_ID)).thenReturn(Optional.of(event));
         when(entries.findByIdAndEventId(ENTRY_ID, EVENT_ID)).thenReturn(Optional.of(entry));
@@ -129,6 +129,7 @@ class ScoreServiceTests {
         assertThat(event.getStatus()).isEqualTo(EventStatus.SETUP);
 
         event.setStatus(EventStatus.FINISHED);
+        event.setResultState(ResultState.PUBLISHED);
         assertRejected(1, "EVENT_SCORES_LOCKED");
         assertThat(event.getStatus()).isEqualTo(EventStatus.FINISHED);
     }

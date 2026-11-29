@@ -7,6 +7,7 @@ import java.util.List;
 import org.hibernate.annotations.CreationTimestamp;
 
 import com.wykko.wykko_app_api.model.enums.EventStatus;
+import com.wykko.wykko_app_api.model.enums.ResultState;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -43,6 +44,9 @@ public class Event {
     @Column(nullable = false)
     private EventStatus status = EventStatus.SETUP;
 
+    @Enumerated(EnumType.STRING)
+    private ResultState resultState;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
@@ -67,6 +71,12 @@ public class Event {
         this.tournament = tournament;
         this.name = name;
         this.judgeCount = judgeCount;
+    }
+
+    public void invalidateDraft() {
+        if (resultState == ResultState.DRAFT) {
+            resultState = ResultState.STALE;
+        }
     }
 
     public void setName(String name) {
