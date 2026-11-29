@@ -93,6 +93,9 @@ public class ScoreService {
     @Transactional
     public CalculationResponse calculate(AccountPrincipal account, Long tournamentId, Long eventId) {
         Event event = lockAssignedEvent(account, tournamentId, eventId);
+        if (event.getResultState() == ResultState.PUBLISHED) {
+            throw new EventApiException(409, "EVENT_ALREADY_POSTED", "Results have already been posted for this event");
+        }
         Map<Long, EventEntry> entriesById = indexEntries(eventId);
         var scoresByChair = loadCompleteScores(event, entriesById.keySet());
         var draft = StandingsCalculator.calculate(entriesById.keySet(), scoresByChair).stream()
@@ -100,6 +103,29 @@ public class ScoreService {
                 .toList();
         replaceDraft(event, draft);
         return CalculationResponse.from(draft);
+    }
+
+    @Transactional
+    public void post(AccountPrincipal account, Long tournamentId, Long eventId) {
+        Event event = lockAssignedEvent(account, tournamentId, eventId);
+        if (event.getResultState() == ResultState.PUBLISHED) {
+            throw new EventApiException(409, "EVENT_ALREADY_POSTED", "Results have already been posted for this event");
+        }
+        if (event.getResultState() != ResultState.DRAFT) {
+            throw new EventApiException(409, "CALCULATION_REQUIRED", "Calculate and review the current results before posting");
+        }
+        event.setResultState(ResultState.PUBLISHED);
+        event.setStatus(EventStatus.FINISHED);
+    }
+
+    public CalculationResponse published(AccountPrincipal account, Long tournamentId, Long eventId) {
+        Event event = requireEvent(tournamentId, eventId, false);
+        EventAccess.requireAssignment(event, account);
+        var published = results.findPublished(eventId);
+        if (published.isEmpty()) {
+            throw new EventApiException(404, "RESULTS_NOT_PUBLISHED", "No published results for this event");
+        }
+        return CalculationResponse.from(published);
     }
 
     private Event lockAssignedEvent(AccountPrincipal account, Long tournamentId, Long eventId) {

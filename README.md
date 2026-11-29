@@ -68,17 +68,27 @@ to update the name or email, or `POST /users/{id}/password` with a `password` fi
 to reset the password and end existing sessions. `DELETE /users/{id}` removes the
 account and clears its event assignments.
 
-## Calculate standings
+## Calculate and publish standings
 
 The routes below start with `/tournaments/{tournamentId}/events/{eventId}/scores`.
-The assigned scorekeeper can send `POST /calculate` with a session cookie,
-CSRF token, and an empty body. The request requires a score for every entry
-from every judge. It saves and returns draft standings.
+The assigned scorekeeper can calculate and post using a session cookie
+and CSRF token. These requests take an empty body.
+
+| Request | What it does |
+| --- | --- |
+| `POST /calculate` | Requires a score for every entry from every judge. Saves and returns draft standings. |
+| `POST /post` | Publishes the current draft and marks the event `FINISHED`. A missing or stale draft returns `409 CALCULATION_REQUIRED`. |
+| `GET /published` | Returns official standings to admins and the assigned scorekeeper. Returns `404 RESULTS_NOT_PUBLISHED` while results are unpublished. |
 
 Standings include each entry's placement total, average, and place. Competitors
 can share a place, including fourth. Entries below fourth have a `null` place.
 
 Changes to scores, entries, or judge count make an existing draft `STALE`.
+
+To fill in missing scores for local testing, run `./script/seed-event-scores.sh 42`
+while the Compose database is running. Replace `42` with the ID of an unposted
+event that has a ring and entries. The script preserves existing scores and marks
+a draft stale when it adds scores.
 
 ## Test and build
 

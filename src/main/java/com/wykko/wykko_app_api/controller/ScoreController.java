@@ -50,4 +50,17 @@ public class ScoreController {
             @PathVariable Long tournamentId, @PathVariable Long eventId) {
         return ResponseEntity.ok(scores.calculate(account, tournamentId, eventId));
     }
+
+    @PostMapping("/post")
+    public ResponseEntity<Void> post(@AuthenticationPrincipal AccountPrincipal account,
+            @PathVariable Long tournamentId, @PathVariable Long eventId) {
+        scores.post(account, tournamentId, eventId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/published")
+    public CalculationResponse published(@AuthenticationPrincipal AccountPrincipal account,
+            @PathVariable Long tournamentId, @PathVariable Long eventId) {
+        return scores.published(account, tournamentId, eventId);
+    }
 }

@@ -79,7 +79,7 @@ class ScoreCalculationTests {
 
         savedScores.get(5).correct(new BigDecimal("9.5"), keeper);
         event.invalidateDraft();
-        assertThat(event.getResultState()).isEqualTo(ResultState.STALE);
+        assertConflict("CALCULATION_REQUIRED", () -> service.post(account, TOURNAMENT_ID, EVENT_ID));
 
         var corrected = calculate();
         assertThat(event.getResultState()).isEqualTo(ResultState.DRAFT);

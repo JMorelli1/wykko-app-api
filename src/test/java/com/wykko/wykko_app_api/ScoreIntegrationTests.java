@@ -1,23 +1,34 @@
 package com.wykko.wykko_app_api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wykko.wykko_app_api.model.entity.User;
 import com.wykko.wykko_app_api.model.enums.AccountRole;
+import com.wykko.wykko_app_api.security.AccountPrincipal;
+import com.wykko.wykko_app_api.service.ScoreService;
 import com.wykko.wykko_app_api.support.SessionHttpTestSupport;
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class ScoreIntegrationTests extends SessionHttpTestSupport {
     private final List<Long> tournamentIds = new ArrayList<>();
+
+    @Autowired private ScoreService scoreService;
+    @Autowired private TransactionTemplate transactions;
 
     @AfterEach
     void cleanScores() {
@@ -161,6 +172,8 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         assertError(owner.get(missing.scores()), 404, "EVENT_NOT_FOUND");
         assertError(save(owner, entryAtMissingTournament, 1, "9", csrf), 404, "EVENT_NOT_FOUND");
         assertError(calculate(owner, missing, csrf), 404, "EVENT_NOT_FOUND");
+        assertError(resultAction(owner, missing, "post", csrf), 404, "EVENT_NOT_FOUND");
+        assertError(owner.get(missing.scores() + "/published"), 404, "EVENT_NOT_FOUND");
     }
 
     @Test
@@ -291,6 +304,9 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         assertThat(standing.path("average").decimalValue()).isEqualByComparingTo("10");
         assertThat(standing.path("place").asInt()).isEqualTo(1);
         assertThat(node(owner.get(event.path())).path("status").asString()).isEqualTo("IN_PROGRESS");
+
+        assertThat(resultAction(owner, event, "post", csrf).statusCode()).isEqualTo(204);
+        assertError(calculate(owner, event, csrf), 409, "EVENT_ALREADY_POSTED");
     }
 
     @Test
@@ -324,6 +340,40 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
                 .containsExactly(tuple(1, 30L), tuple(2, 24L), tuple(3, 18L), tuple(4, 4L), tuple(4, 4L),
                         tuple(4, 4L), tuple(null, 0L));
         assertThat(draft.get(3).average()).isBetween(new BigDecimal("1.333333"), new BigDecimal("1.333334"));
+    }
+
+    @Test
+    void publishesCalculatedStandingsAndLocksScores() throws Exception {
+        var user = account(AccountRole.SCOREKEEPER);
+        var owner = login(user);
+        var other = login(account(AccountRole.SCOREKEEPER));
+        var admin = login(account(AccountRole.ADMIN));
+        long tournamentId = tournament();
+        var event = event(tournamentId, user.getId(), ring(tournamentId), 1);
+        var first = entry(event);
+        var second = entry(event);
+        String csrf = owner.csrf();
+        String publishedPath = event.scores() + "/published";
+
+        assertError(resultAction(owner, event, "post", csrf), 409, "CALCULATION_REQUIRED");
+        assertThat(save(owner, first, 1, "8", csrf).statusCode()).isEqualTo(201);
+        assertThat(save(owner, second, 1, "9", csrf).statusCode()).isEqualTo(201);
+        var calculated = calculate(owner, event, csrf);
+        assertThat(calculated.statusCode()).isEqualTo(200);
+        var originalRows = storedResults(event);
+        assertThat(resultState(owner, event)).isEqualTo("DRAFT");
+        assertError(owner.get(publishedPath), 404, "RESULTS_NOT_PUBLISHED");
+        assertError(resultAction(owner, event, "post", null), 403, "INVALID_CSRF");
+        assertError(resultAction(other, event, "post", other.csrf()), 403, "FORBIDDEN");
+
+        assertThat(resultAction(owner, event, "post", csrf).statusCode()).isEqualTo(204);
+        assertThat(node(owner.get(event.path())).path("status").asString()).isEqualTo("FINISHED");
+        assertThat(resultState(owner, event)).isEqualTo("PUBLISHED");
+        var published = admin.get(publishedPath);
+        assertThat(published.statusCode()).isEqualTo(200);
+        assertThat(node(published)).isEqualTo(node(calculated));
+        assertError(other.get(publishedPath), 403, "FORBIDDEN");
+        assertError(save(owner, first, 1, "10", csrf), 409, "EVENT_SCORES_LOCKED");
     }
 
     @Test
@@ -376,6 +426,36 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         assertThat(resultState(owner, event)).isEqualTo("DRAFT");
     }
 
+    @Test
+    void postingHoldsTheEventLockUntilTheTransactionEnds() throws Exception {
+        var user = account(AccountRole.SCOREKEEPER);
+        var principal = AccountPrincipal.from(user);
+        var owner = login(user);
+        long tournamentId = tournament();
+        var event = event(tournamentId, user.getId(), ring(tournamentId), 1);
+        var entry = entry(event);
+        String csrf = owner.csrf();
+        assertThat(save(owner, entry, 1, "8", csrf).statusCode()).isEqualTo(201);
+        assertThat(calculate(owner, event, csrf).statusCode()).isEqualTo(200);
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            transactions.executeWithoutResult(status -> {
+                scoreService.post(principal, tournamentId, event.eventId());
+                var blockedWrite = executor.submit(() -> transactions.execute(writeStatus -> {
+                    jdbc.execute("SET LOCAL lock_timeout = '500ms'");
+                    return scoreService.save(principal, tournamentId, event.eventId(), entry.entryId(), 1, BigDecimal.TEN);
+                }));
+
+                assertThatThrownBy(() -> blockedWrite.get(10, TimeUnit.SECONDS))
+                        .isInstanceOf(ExecutionException.class)
+                        .satisfies(error -> assertThat(NestedExceptionUtils.getMostSpecificCause(error))
+                                .isInstanceOfSatisfying(SQLException.class, sql -> assertThat(sql.getSQLState()).isEqualTo("55P03")));
+            });
+        }
+        assertThat(resultState(owner, event)).isEqualTo("PUBLISHED");
+        assertError(save(owner, entry, 1, "10", csrf), 409, "EVENT_SCORES_LOCKED");
+    }
+
     private List<StoredResult> storedResults(ScoringEvent event) {
         return jdbc.query("""
                 SELECT id, final_rank, total_placement_points, avg_placement_points
@@ -387,6 +467,10 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
 
     private String resultState(Browser owner, ScoringEvent event) throws Exception {
         return node(owner.get(event.path())).path("resultState").asString();
+    }
+
+    private HttpResponse<String> resultAction(Browser browser, ScoringEvent event, String action, String csrf) throws Exception {
+        return browser.send("POST", event.scores() + "/" + action, null, null, csrf);
     }
 
     private HttpResponse<String> calculate(Browser browser, ScoringEvent event, String csrf) throws Exception {
