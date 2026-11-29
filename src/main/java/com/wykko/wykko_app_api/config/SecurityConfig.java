@@ -74,6 +74,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/users/*").hasAuthority("users:manage")
                         .requestMatchers(HttpMethod.GET, "/tournaments", "/tournaments/*").hasAuthority("tournaments:read")
                         .requestMatchers(HttpMethod.POST, "/tournaments").hasAuthority("tournaments:manage")
+                        .requestMatchers(HttpMethod.PATCH, "/tournaments/*").hasAuthority("tournaments:manage")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/competitors", "/tournaments/*/competitors/*").hasAuthority("competitors:manage")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/competitors").hasAuthority("competitors:manage")
                         .requestMatchers(HttpMethod.PATCH, "/tournaments/*/competitors/*").hasAuthority("competitors:manage")

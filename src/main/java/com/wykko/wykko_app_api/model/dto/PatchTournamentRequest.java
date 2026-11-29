@@ -14,7 +14,8 @@ public record PatchTournamentRequest(
         @NoNullChar
         @Pattern(regexp = "(?s).*\\S.*", message = "Tournament venue must not be blank")
         @Size(max = 255, message = "Tournament venue must be at most 255 characters")
-        String venue,
-        Instant startTimestamp
+        String venue
+//        String venue,
+//        String startTimestamp
 
 ) {}
