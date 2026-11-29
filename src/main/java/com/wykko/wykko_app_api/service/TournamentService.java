@@ -98,9 +98,9 @@ public class TournamentService {
         if (request.venue() != null) {
             tournament.setVenue(request.venue().trim());
         }
-//        if (request.startTimestamp() != null) {
-//            tournament.setStartTimestamp(request.startTimestamp());
-//        }
+        if (request.startTimestamp() != null) {
+            tournament.setStartTimestamp(request.startTimestamp());
+        }
 
         Tournament updatedTournament = tournamentRepository.save(tournament);
 
