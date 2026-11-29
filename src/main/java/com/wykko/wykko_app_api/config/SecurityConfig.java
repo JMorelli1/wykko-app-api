@@ -90,6 +90,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/tournaments/*/events/*/scores").hasAuthority("scores:write")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/events/*/scores/calculate").hasAuthority("scores:calculate")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/events/*/scores/post").hasAuthority("scores:post")
+                        .requestMatchers(HttpMethod.POST, "/tournaments/*/events/*/scores/unpost").hasAuthority("scores:unpost")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/events/*/scores/published")
                             .hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/rings", "/tournaments/*/rings/*").hasAuthority("rings:read")

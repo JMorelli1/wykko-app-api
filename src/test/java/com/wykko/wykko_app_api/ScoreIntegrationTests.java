@@ -84,7 +84,7 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
     }
 
     @Test
-    void invalidRequestsDoNotStartTheEventAndPostedScoresRemainReadable() throws Exception {
+    void invalidRequestsDoNotStartTheEvent() throws Exception {
         var user = account(AccountRole.SCOREKEEPER);
         var owner = login(user);
         long tournamentId = tournament();
@@ -111,9 +111,6 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         assertThat(node(owner.get(event.scores())).size()).isZero();
 
         assertThat(save(owner, entry, 1, "0", csrf).statusCode()).isEqualTo(201);
-        jdbc.update("UPDATE events SET status = 'FINISHED' WHERE id = ?", event.eventId());
-        assertError(save(owner, entry, 1, "10", csrf), 409, "EVENT_SCORES_LOCKED");
-        assertError(save(owner, entry, 2, "10", csrf), 409, "EVENT_SCORES_LOCKED");
         var saved = node(owner.get(event.scores()));
         assertThat(saved.size()).isEqualTo(1);
         assertThat(saved.get(0).path("score").decimalValue()).isEqualByComparingTo("0");
@@ -173,6 +170,7 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         assertError(save(owner, entryAtMissingTournament, 1, "9", csrf), 404, "EVENT_NOT_FOUND");
         assertError(calculate(owner, missing, csrf), 404, "EVENT_NOT_FOUND");
         assertError(resultAction(owner, missing, "post", csrf), 404, "EVENT_NOT_FOUND");
+        assertError(resultAction(owner, missing, "unpost", csrf), 404, "EVENT_NOT_FOUND");
         assertError(owner.get(missing.scores() + "/published"), 404, "EVENT_NOT_FOUND");
     }
 
@@ -343,7 +341,7 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
     }
 
     @Test
-    void publishesCalculatedStandingsAndLocksScores() throws Exception {
+    void postsUnpostsAndPublishesCorrectedStandingsWithoutReopeningPerformances() throws Exception {
         var user = account(AccountRole.SCOREKEEPER);
         var owner = login(user);
         var other = login(account(AccountRole.SCOREKEEPER));
@@ -374,6 +372,30 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         assertThat(node(published)).isEqualTo(node(calculated));
         assertError(other.get(publishedPath), 403, "FORBIDDEN");
         assertError(save(owner, first, 1, "10", csrf), 409, "EVENT_SCORES_LOCKED");
+        assertError(resultAction(admin, event, "unpost", admin.csrf()), 403, "FORBIDDEN");
+        assertError(resultAction(other, event, "unpost", other.csrf()), 403, "FORBIDDEN");
+
+        assertThat(resultAction(owner, event, "unpost", csrf).statusCode()).isEqualTo(204);
+        assertThat(resultState(owner, event)).isEqualTo("DRAFT");
+        assertError(owner.get(publishedPath), 404, "RESULTS_NOT_PUBLISHED");
+        assertThat(node(owner.get(event.path())).path("status").asString()).isEqualTo("FINISHED");
+        assertThat(save(owner, first, 1, "8.000", csrf).statusCode()).isEqualTo(200);
+        assertError(save(owner, first, 1, "9", csrf), 409, "DUPLICATE_SCORE");
+        assertThat(resultState(owner, event)).isEqualTo("DRAFT");
+        assertThat(resultAction(owner, event, "post", csrf).statusCode()).isEqualTo(204);
+        assertThat(storedResults(event)).isEqualTo(originalRows);
+
+        assertThat(resultAction(owner, event, "unpost", csrf).statusCode()).isEqualTo(204);
+        assertThat(save(owner, first, 1, "10", csrf).statusCode()).isEqualTo(200);
+        assertThat(resultState(owner, event)).isEqualTo("STALE");
+        assertThat(storedResults(event)).isEqualTo(originalRows);
+        assertError(resultAction(owner, event, "post", csrf), 409, "CALCULATION_REQUIRED");
+        assertThat(calculate(owner, event, csrf).statusCode()).isEqualTo(200);
+        assertThat(resultState(owner, event)).isEqualTo("DRAFT");
+        assertThat(resultAction(owner, event, "post", csrf).statusCode()).isEqualTo(204);
+        assertThat(node(owner.get(publishedPath)).path("standings").get(0).path("eventEntryId").asLong())
+                .isEqualTo(first.entryId());
+        assertThat(node(owner.get(event.path())).path("status").asString()).isEqualTo("FINISHED");
     }
 
     @Test

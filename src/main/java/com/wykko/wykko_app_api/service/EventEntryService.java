@@ -120,7 +120,7 @@ public class EventEntryService {
             throw new EventApiException(
                     409,
                     "EVENT_ENTRY_LOCKED",
-                    "Competitors cannot be added after scoring has started or results have been posted");
+                    "Competitors cannot be added after scoring has started");
         }
     }
 

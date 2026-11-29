@@ -20,6 +20,7 @@ import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.model.entity.User;
 import com.wykko.wykko_app_api.model.enums.AccountRole;
 import com.wykko.wykko_app_api.model.enums.EventStatus;
+import com.wykko.wykko_app_api.model.enums.ResultState;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
 import com.wykko.wykko_app_api.repository.EventResultRepository;
@@ -128,6 +129,7 @@ class ScoreServiceTests {
         assertThat(event.getStatus()).isEqualTo(EventStatus.SETUP);
 
         event.setStatus(EventStatus.FINISHED);
+        event.setResultState(ResultState.PUBLISHED);
         assertRejected(1, "EVENT_SCORES_LOCKED");
         assertThat(event.getStatus()).isEqualTo(EventStatus.FINISHED);
     }

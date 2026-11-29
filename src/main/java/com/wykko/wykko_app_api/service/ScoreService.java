@@ -94,7 +94,7 @@ public class ScoreService {
     public CalculationResponse calculate(AccountPrincipal account, Long tournamentId, Long eventId) {
         Event event = lockAssignedEvent(account, tournamentId, eventId);
         if (event.getResultState() == ResultState.PUBLISHED) {
-            throw new EventApiException(409, "EVENT_ALREADY_POSTED", "Results have already been posted for this event");
+            throw new EventApiException(409, "EVENT_ALREADY_POSTED", "Unpost the results before calculating again");
         }
         Map<Long, EventEntry> entriesById = indexEntries(eventId);
         var scoresByChair = loadCompleteScores(event, entriesById.keySet());
@@ -116,6 +116,16 @@ public class ScoreService {
         }
         event.setResultState(ResultState.PUBLISHED);
         event.setStatus(EventStatus.FINISHED);
+    }
+
+    @Transactional
+    public void unpost(AccountPrincipal account, Long tournamentId, Long eventId) {
+        Event event = lockAssignedEvent(account, tournamentId, eventId);
+        if (event.getResultState() != ResultState.PUBLISHED) {
+            throw new EventApiException(409, "RESULTS_NOT_PUBLISHED", "No published results to unpost");
+        }
+        // Keep the event finished so its roster, judge count, and ring stay locked during score corrections.
+        event.setResultState(ResultState.DRAFT);
     }
 
     public CalculationResponse published(AccountPrincipal account, Long tournamentId, Long eventId) {
@@ -157,8 +167,8 @@ public class ScoreService {
     }
 
     private static void requireEditableChair(Event event, int judgeChairNumber) {
-        if (event.getStatus() == EventStatus.FINISHED) {
-            throw new EventApiException(409, "EVENT_SCORES_LOCKED", "Scores cannot be changed after posting");
+        if (event.getResultState() == ResultState.PUBLISHED) {
+            throw new EventApiException(409, "EVENT_SCORES_LOCKED", "Unpost the results before changing scores");
         }
         if (event.getRing() == null) {
             throw new EventApiException(409, "RING_REQUIRED", "Assign a ring before saving scores");

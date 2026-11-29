@@ -71,19 +71,23 @@ account and clears its event assignments.
 ## Calculate and publish standings
 
 The routes below start with `/tournaments/{tournamentId}/events/{eventId}/scores`.
-The assigned scorekeeper can calculate and post using a session cookie
+The assigned scorekeeper can calculate, post, and unpost using a session cookie
 and CSRF token. These requests take an empty body.
 
 | Request | What it does |
 | --- | --- |
 | `POST /calculate` | Requires a score for every entry from every judge. Saves and returns draft standings. |
 | `POST /post` | Publishes the current draft and marks the event `FINISHED`. A missing or stale draft returns `409 CALCULATION_REQUIRED`. |
+| `POST /unpost` | Returns published standings to `DRAFT` and keeps the event `FINISHED`. |
 | `GET /published` | Returns official standings to admins and the assigned scorekeeper. Returns `404 RESULTS_NOT_PUBLISHED` while results are unpublished. |
 
 Standings include each entry's placement total, average, and place. Competitors
 can share a place, including fourth. Entries below fourth have a `null` place.
 
-Changes to scores, entries, or judge count make an existing draft `STALE`.
+Unpost before correcting published scores. Changes to scores, entries, or judge
+count make an existing draft `STALE`. Recalculate and review it before posting
+again. An unchanged draft can be reposted immediately. The roster, judge count,
+and ring assignment stay locked after an event finishes.
 
 To fill in missing scores for local testing, run `./script/seed-event-scores.sh 42`
 while the Compose database is running. Replace `42` with the ID of an unposted

@@ -58,6 +58,13 @@ public class ScoreController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/unpost")
+    public ResponseEntity<Void> unpost(@AuthenticationPrincipal AccountPrincipal account,
+            @PathVariable Long tournamentId, @PathVariable Long eventId) {
+        scores.unpost(account, tournamentId, eventId);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/published")
     public CalculationResponse published(@AuthenticationPrincipal AccountPrincipal account,
             @PathVariable Long tournamentId, @PathVariable Long eventId) {
