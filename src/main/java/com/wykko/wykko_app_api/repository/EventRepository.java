@@ -26,5 +26,13 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @Query("select e from Event e where e.id = :eventId and e.tournament.id = :tournamentId")
     Optional<Event> findForUpdate(@Param("eventId") Long eventId, @Param("tournamentId") Long tournamentId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select e from Event e
+            where e.id in (select entry.event.id from EventEntry entry where entry.registration.id = :registrationId)
+            order by e.id
+            """)
+    List<Event> findAllForRegistrationForUpdate(@Param("registrationId") Long registrationId);
+
     Optional<Event> findByIdAndTournamentId(Long id, Long tournamentId);
 }
