@@ -94,6 +94,37 @@ while the Compose database is running. Replace `42` with the ID of an unposted
 event that has a ring and entries. The script preserves existing scores and marks
 a draft stale when it adds scores.
 
+## Tournament status
+
+Tournament responses include `status`. New tournaments start in `SETUP`.
+Administrators and scorekeepers can identify the current tournament by finding
+the `ACTIVE` item in `GET /tournaments`. If none is active, the list has no
+`ACTIVE` item.
+
+Administrators can send `POST /tournaments/{tournamentId}/activate` with an empty
+body, a session cookie, and a CSRF token. It returns `200 OK` with the saved
+`ACTIVE` tournament, including on retries. Any `SETUP` tournament can be
+activated. If another tournament is active, the API returns
+`409 ACTIVE_TOURNAMENT_EXISTS`. A closed tournament returns
+`409 TOURNAMENT_CLOSED`.
+
+Administrators can send `POST /tournaments/{tournamentId}/close` with the same
+session, CSRF, and empty-body requirements. Both `SETUP` and `ACTIVE` tournaments
+can close. Post every event's results first or the API returns
+`409 TOURNAMENT_EVENTS_NOT_POSTED`. An empty tournament can close. The API
+returns `200 OK` with the saved `CLOSED` tournament, including on retries.
+Closing the active tournament frees the slot for another tournament.
+
+Setup and scoring writes are available in both open statuses. After permanent
+closure they return `409 TOURNAMENT_CLOSED`. Tournament data and published
+results remain readable under their existing permissions.
+
+Use `@TournamentRequired` on public service methods that target an existing
+tournament. Set `readOnly = true` for reads. Writes use the default and lock
+the tournament through the transaction. When the tournament ID is the second
+argument, set `tournamentIdArgument = 1`. Call annotated methods through their
+injected service bean so the proxy runs.
+
 ## Test and build
 
 Run `./gradlew test` and open `build/reports/tests/test/index.html` for the test

@@ -1,11 +1,14 @@
 package com.wykko.wykko_app_api.service;
 
-import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
+import com.wykko.wykko_app_api.exception.TournamentConflictException;
 import com.wykko.wykko_app_api.exception.TournamentSaveException;
 import com.wykko.wykko_app_api.exception.TournamentValidationException;
 import com.wykko.wykko_app_api.model.dto.CreateTournamentRequest;
 import com.wykko.wykko_app_api.model.dto.ValidationApiError.FieldIssue;
 import com.wykko.wykko_app_api.model.entity.Tournament;
+import com.wykko.wykko_app_api.model.enums.ResultState;
+import com.wykko.wykko_app_api.model.enums.TournamentStatus;
+import com.wykko.wykko_app_api.repository.EventRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
 import jakarta.validation.Validation;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,15 +47,50 @@ class TournamentServiceTests {
     @Mock
     private TournamentRepository tournamentRepository;
  
+    @Mock
+    private EventRepository events;
+
     private TournamentService tournamentService;
  
     @BeforeEach
     void setUp() {
         // A real validator, so the actual @NotBlank/@Size rules are exercised.
         tournamentService = new TournamentService(
-                tournamentRepository, Validation.buildDefaultValidatorFactory().getValidator());
+                tournamentRepository, Validation.buildDefaultValidatorFactory().getValidator(), events);
     }
  
+    @Test
+    void closesATournamentWithNoUnpublishedEventsAndReturnsItsSavedStateOnRetry() {
+        Tournament tournament = tournamentForClosure();
+        when(events.countUnpublished(1L, ResultState.PUBLISHED)).thenReturn(0L);
+
+        assertThat(tournamentService.closeTournament(1L).status()).isEqualTo(TournamentStatus.CLOSED);
+        assertThat(tournament.getStatus()).isEqualTo(TournamentStatus.CLOSED);
+        assertThat(tournamentService.closeTournament(1L).status()).isEqualTo(TournamentStatus.CLOSED);
+
+        verify(events).countUnpublished(1L, ResultState.PUBLISHED);
+        verify(tournamentRepository).flush();
+    }
+
+    @Test
+    void unpublishedEventsLeaveTheTournamentOpen() {
+        Tournament tournament = tournamentForClosure();
+        when(events.countUnpublished(1L, ResultState.PUBLISHED)).thenReturn(1L);
+
+        var failure = assertThrows(TournamentConflictException.class, () -> tournamentService.closeTournament(1L));
+        assertThat(failure.code()).isEqualTo("TOURNAMENT_EVENTS_NOT_POSTED");
+        assertThat(tournament.getStatus()).isEqualTo(TournamentStatus.SETUP);
+        verify(tournamentRepository, never()).flush();
+    }
+
+    private Tournament tournamentForClosure() {
+        Tournament tournament = Tournament.builder().name(NAME).venue(VENUE)
+                .startTimestamp(Instant.parse("2026-09-12T15:00:00Z")).build();
+        tournament.setId(1L);
+        when(tournamentRepository.findForUpdate(1L)).thenReturn(Optional.of(tournament));
+        return tournament;
+    }
+
     private static CreateTournamentRequest request(String name, String venue, String start) {
         return new CreateTournamentRequest(name, venue, start);
     }
@@ -190,15 +228,9 @@ class TournamentServiceTests {
     @Test
     void getTournamentReturnsTheSelectedTournament() {
         Tournament tournament = Tournament.builder().name(NAME).venue(VENUE).startTimestamp(Instant.parse("2026-09-12T15:00:00Z")).build();
-        when(tournamentRepository.findById(3L)).thenReturn(Optional.of(tournament));
+        when(tournamentRepository.getReferenceById(3L)).thenReturn(tournament);
  
         assertThat(tournamentService.getTournament(3L)).isEqualTo(com.wykko.wykko_app_api.model.dto.TournamentResponse.from(tournament));
     }
  
-    @Test
-    void getTournamentThrowsNotFoundForAnUnknownIdentifier() {
-        when(tournamentRepository.findById(99L)).thenReturn(Optional.empty());
- 
-        assertThrows(TournamentNotFoundException.class, () -> tournamentService.getTournament(99L));
-    }
 }

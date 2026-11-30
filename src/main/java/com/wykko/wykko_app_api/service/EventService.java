@@ -6,12 +6,11 @@ import java.util.List;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+import com.wykko.wykko_app_api.annotation.TournamentRequired;
 import com.wykko.wykko_app_api.exception.EventApiException;
 import com.wykko.wykko_app_api.exception.RingAlreadyAssignedException;
 import com.wykko.wykko_app_api.exception.RingNotFoundException;
-import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateEventRequest;
 import com.wykko.wykko_app_api.model.dto.EventResponse;
 import com.wykko.wykko_app_api.model.dto.PatchEventRequest;
@@ -33,7 +32,6 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j 
 @Service
-@Transactional(readOnly = true)
 @RequiredArgsConstructor 
 public class EventService {
     private final EventRepository events;
@@ -41,33 +39,32 @@ public class EventService {
     private final RingRepository ringRepository;
     private final UserRepository users;
 
-    @Transactional
+    @TournamentRequired
     public EventResponse create(Long tournamentId, CreateEventRequest request) {
-        Tournament tournament = tournament(tournamentId);
+        Tournament tournament = tournaments.getReferenceById(tournamentId);
         if (request == null) {
             throw new EventApiException(400, "INVALID_INPUT", "Event details are required");
         }
         return save(new Event(tournament, validName(request.name()), validJudgeCount(request.judgeCount())));
     }
 
+    @TournamentRequired(readOnly = true, tournamentIdArgument = 1)
     public List<EventResponse> list(AccountPrincipal account, Long tournamentId) {
-        tournament(tournamentId);
         var selected = account.accountRole() == AccountRole.SCOREKEEPER
                 ? events.findAllByTournamentIdAndScorekeeperIdOrderByIdAsc(tournamentId, account.id())
                 : events.findAllByTournamentIdOrderByIdAsc(tournamentId);
         return selected.stream().map(EventResponse::from).toList();
     }
     
+    @TournamentRequired(readOnly = true, tournamentIdArgument = 1)
     public EventResponse get(AccountPrincipal account, Long tournamentId, Long eventId) {
-        tournament(tournamentId);
         Event event = event(tournamentId, eventId, false);
         EventAccess.requireAssignment(event, account);
         return EventResponse.from(event);
     }
 
-    @Transactional
+    @TournamentRequired(tournamentIdArgument = 1)
     public EventResponse patchEvent(AccountPrincipal account, Long tournamentId, Long eventId, PatchEventRequest request) {
-        tournament(tournamentId);
         Event event = event(tournamentId, eventId, true);
         EventAccess.requireAssignment(event, account);
         if (request == null) {
@@ -87,11 +84,8 @@ public class EventService {
         return save(event);
     }
 
-    @Transactional
+    @TournamentRequired
     public void delete(Long tournamentId, Long eventId) {
-        if (!tournaments.existsById(tournamentId)) {
-            throw new TournamentNotFoundException(tournamentId);
-        }
         try {
             // A single SQL delete leaves dependency checks and concurrent inserts to restrictive foreign keys.
             if (events.deleteInTournament(tournamentId, eventId) == 0) {
@@ -106,9 +100,8 @@ public class EventService {
         }
     }
 
-    @Transactional
+    @TournamentRequired
     public EventResponse assignToRing(Long tournamentId, Long eventId, Long ringId) {
-        tournament(tournamentId);
         Event event = event(tournamentId, eventId, true);
         if (event.getStatus() == EventStatus.FINISHED) {
             throw new EventApiException(409, "EVENT_RING_LOCKED", "The ring cannot change after an event finishes");
@@ -129,9 +122,8 @@ public class EventService {
         }
     }
 
-    @Transactional
+    @TournamentRequired
     public EventResponse assignScorekeeper(Long tournamentId, AssignScorekeeperRequest request) {
-        tournament(tournamentId);
         // Match account deletion's lock order before changing a scorekeeper reference.
         var scorekeeper = request.scorekeeperId() == null ? null : users.findForUpdate(request.scorekeeperId())
                 .orElseThrow(() -> new EventApiException(404, "SCOREKEEPER_NOT_FOUND", "Scorekeeper account not found"));
@@ -141,10 +133,6 @@ public class EventService {
         Event event = event(tournamentId, request.eventId(), true);
         event.setScorekeeper(scorekeeper);
         return save(event);
-    }
-
-    private Tournament tournament(Long id) {
-        return tournaments.findById(id).orElseThrow(() -> new TournamentNotFoundException(id));
     }
 
     private Event event(Long tournamentId, Long id, boolean forUpdate) {

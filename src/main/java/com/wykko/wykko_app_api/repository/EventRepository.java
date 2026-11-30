@@ -12,9 +12,17 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.wykko.wykko_app_api.model.entity.Event;
+import com.wykko.wykko_app_api.model.enums.ResultState;
 
 @Repository 
 public interface EventRepository extends JpaRepository<Event, Long> {
+    @Query("""
+            select count(e) from Event e
+            where e.tournament.id = :tournamentId
+            and (e.resultState is null or e.resultState <> :published)
+            """)
+    long countUnpublished(@Param("tournamentId") Long tournamentId, @Param("published") ResultState published);
+
     @Modifying
     @Query("delete from Event e where e.id = :eventId and e.tournament.id = :tournamentId")
     int deleteInTournament(@Param("tournamentId") Long tournamentId, @Param("eventId") Long eventId);

@@ -1,10 +1,12 @@
 package com.wykko.wykko_app_api.model.entity;
 
+import com.wykko.wykko_app_api.model.enums.TournamentStatus;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.BatchSize;
  
@@ -36,6 +38,11 @@ public class Tournament {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Setter(AccessLevel.NONE)
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private TournamentStatus status = TournamentStatus.SETUP;
+
     @OneToMany (mappedBy = "tournament")
     private List<Ring> rings = new ArrayList<>();
 
@@ -52,5 +59,13 @@ public class Tournament {
         this.name = name;
         this.venue = venue;
         this.startTimestamp = startTimestamp;
+    }
+
+    public void activate() {
+        status = TournamentStatus.ACTIVE;
+    }
+
+    public void close() {
+        status = TournamentStatus.CLOSED;
     }
 }

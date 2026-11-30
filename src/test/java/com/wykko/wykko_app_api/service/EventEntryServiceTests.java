@@ -1,7 +1,6 @@
 package com.wykko.wykko_app_api.service;
 
 import com.wykko.wykko_app_api.exception.EventApiException;
-import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateEventEntryRequest;
 import com.wykko.wykko_app_api.model.entity.Competitor;
 import com.wykko.wykko_app_api.model.entity.Event;
@@ -11,7 +10,6 @@ import com.wykko.wykko_app_api.model.enums.ResultState;
 import com.wykko.wykko_app_api.repository.CompetitorRepository;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
-import com.wykko.wykko_app_api.repository.TournamentRepository;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
 import com.wykko.wykko_app_api.model.enums.AccountRole;
 import java.time.Instant;
@@ -30,22 +28,19 @@ import static org.mockito.Mockito.*;
 class EventEntryServiceTests {
     AccountPrincipal admin = new AccountPrincipal(1L, "Admin", "User", "admin@example.com", AccountRole.ADMIN);
 
-    TournamentRepository tournaments = mock(TournamentRepository.class);
     EventRepository events = mock(EventRepository.class);
     CompetitorRepository registrations =
             mock(CompetitorRepository.class);
     EventEntryRepository entries = mock(EventEntryRepository.class);
 
     EventEntryService service =
-            new EventEntryService(tournaments, events, registrations, entries);
+            new EventEntryService(events, registrations, entries);
 
     Event event = mock(Event.class);
     Competitor registration = mock(Competitor.class);
 
     @BeforeEach
     void setup() {
-        when(tournaments.existsById(1L)).thenReturn(true);
-
         when(events.findByIdAndTournamentId(10L, 1L)).thenReturn(Optional.of(event));
         when(events.findForUpdate(10L, 1L)).thenReturn(Optional.of(event));
 
@@ -237,16 +232,6 @@ class EventEntryServiceTests {
     }
 
     @Test
-    void unknownTournamentIsRejected() {
-        when(tournaments.existsById(99L)).thenReturn(false);
-
-        assertThatThrownBy(() -> service.list(admin, 99L, 10L))
-                .isInstanceOf(TournamentNotFoundException.class);
-
-        verifyNoInteractions(entries);
-    }
-
-    @Test
     void scorekeeperCannotReadOrAddEntriesOutsideAssignment() {
         var account = new AccountPrincipal(7L, "Score", "Keeper", "score@example.com", AccountRole.SCOREKEEPER);
         var other = mock(com.wykko.wykko_app_api.model.entity.User.class);
@@ -314,7 +299,6 @@ class EventEntryServiceTests {
     @Test
     void removingUnknownEntryIsNotFoundAndChangesNothing() {
         when(entries.findByIdAndEventId(999L, 10L)).thenReturn(Optional.empty());
-
         assertThatThrownBy(() -> service.remove(admin, 1L, 10L, 999L))
                 .isInstanceOfSatisfying(EventApiException.class, ex -> {
                     assertThat(ex.getStatus()).isEqualTo(404);

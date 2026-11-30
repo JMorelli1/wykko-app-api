@@ -10,6 +10,9 @@ import org.springframework.beans.factory.annotation.Autowired;
  
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
  
 import static org.assertj.core.api.Assertions.assertThat;
  
@@ -145,6 +148,92 @@ class TournamentAuthorizationIntegrationTests extends SessionHttpTestSupport {
         assertThat(tournaments.count()).isZero();
     }
  
+    @Test
+    void administratorsCanActivateAnEmptyTournamentAndBothRolesCanFindIt() throws Exception {
+        Browser admin = signedInAs(AccountRole.ADMIN);
+        Browser scorekeeper = signedInAs(AccountRole.SCOREKEEPER);
+        Browser signedOut = browser();
+        var created = post(admin, VALID);
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(node(created).path("status").asString()).isEqualTo("SETUP");
+        String path = "/tournaments/" + node(created).path("tournamentId").asLong();
+        String activate = path + "/activate";
+
+        var forbidden = tournamentAction(scorekeeper, activate);
+        assertThat(forbidden.statusCode()).isEqualTo(403);
+        assertThat(code(forbidden)).isEqualTo("FORBIDDEN");
+        assertThat(tournamentAction(signedOut, activate).statusCode()).isEqualTo(401);
+        var missingCsrf = admin.send("POST", activate, null, null, null);
+        assertThat(missingCsrf.statusCode()).isEqualTo(403);
+        assertThat(code(missingCsrf)).isEqualTo("INVALID_CSRF");
+        var missing = tournamentAction(admin, "/tournaments/" + Long.MAX_VALUE + "/activate");
+        assertThat(missing.statusCode()).isEqualTo(404);
+        assertThat(code(missing)).isEqualTo("TOURNAMENT_NOT_FOUND");
+        assertThat(node(admin.get(path)).path("status").asString()).isEqualTo("SETUP");
+
+        var activated = tournamentAction(admin, activate);
+        assertThat(activated.statusCode()).isEqualTo(200);
+        assertThat(node(activated).path("status").asString()).isEqualTo("ACTIVE");
+        var retry = tournamentAction(admin, activate);
+        assertThat(retry.statusCode()).isEqualTo(200);
+        assertThat(node(retry)).isEqualTo(node(activated));
+        for (Browser reader : new Browser[]{admin, scorekeeper}) {
+            assertThat(node(reader.get(path))).isEqualTo(node(activated));
+            assertThat(node(reader.get("/tournaments"))).containsExactly(node(activated));
+        }
+
+        assertThat(tournamentAction(admin, path + "/close").statusCode()).isEqualTo(200);
+        var closed = tournamentAction(admin, activate);
+        assertThat(closed.statusCode()).isEqualTo(409);
+        assertThat(code(closed)).isEqualTo("TOURNAMENT_CLOSED");
+        assertThat(node(scorekeeper.get(path)).path("status").asString()).isEqualTo("CLOSED");
+    }
+
+    @Test
+    void concurrentActivationLeavesOneActiveUntilItCloses() throws Exception {
+        Browser firstAdmin = signedInAs(AccountRole.ADMIN);
+        Browser secondAdmin = signedInAs(AccountRole.ADMIN);
+        String first = "/tournaments/" + node(post(firstAdmin, VALID)).path("tournamentId").asLong();
+        String second = "/tournaments/" + node(post(secondAdmin, VALID)).path("tournamentId").asLong();
+        String firstToken = firstAdmin.csrf();
+        String secondToken = secondAdmin.csrf();
+        var start = new CyclicBarrier(2);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var firstAttempt = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return firstAdmin.send("POST", first + "/activate", null, null, firstToken);
+            });
+            var secondAttempt = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return secondAdmin.send("POST", second + "/activate", null, null, secondToken);
+            });
+            var firstResponse = firstAttempt.get(10, TimeUnit.SECONDS);
+            var secondResponse = secondAttempt.get(10, TimeUnit.SECONDS);
+            assertThat(new int[]{firstResponse.statusCode(), secondResponse.statusCode()})
+                    .containsExactlyInAnyOrder(200, 409);
+
+            boolean firstWon = firstResponse.statusCode() == 200;
+            assertThat(code(firstWon ? secondResponse : firstResponse)).isEqualTo("ACTIVE_TOURNAMENT_EXISTS");
+            String winner = firstWon ? first : second;
+            String other = firstWon ? second : first;
+            assertThat(node(firstAdmin.get(winner)).path("status").asString()).isEqualTo("ACTIVE");
+            assertThat(node(firstAdmin.get(other)).path("status").asString()).isEqualTo("SETUP");
+
+            var closed = tournamentAction(firstAdmin, winner + "/close");
+            assertThat(closed.statusCode()).isEqualTo(200);
+            assertThat(node(closed).path("status").asString()).isEqualTo("CLOSED");
+            var activated = tournamentAction(firstAdmin, other + "/activate");
+            assertThat(activated.statusCode()).isEqualTo(200);
+            assertThat(node(activated).path("status").asString()).isEqualTo("ACTIVE");
+            assertThat(tournamentAction(firstAdmin, other + "/close").statusCode()).isEqualTo(200);
+        }
+    }
+
+    private HttpResponse<String> tournamentAction(Browser browser, String path) throws Exception {
+        return browser.send("POST", path, null, null, browser.csrf());
+    }
+
     // ---- scorekeepers ----
  
     @Test

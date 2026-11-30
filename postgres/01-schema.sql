@@ -15,11 +15,16 @@ CREATE TABLE IF NOT EXISTS tournaments (
    name VARCHAR(255) NOT NULL,
    venue VARCHAR(255) NOT NULL,
    start_timestamp TIMESTAMPTZ NOT NULL,
+   status VARCHAR(255) NOT NULL DEFAULT 'SETUP',
    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
    -- Backstop behind the service's validation, in case anything ever bypasses the API.
    CONSTRAINT tournaments_name_not_blank CHECK (btrim(name) <> ''),
-   CONSTRAINT tournaments_venue_not_blank CHECK (btrim(venue) <> '')
+   CONSTRAINT tournaments_venue_not_blank CHECK (btrim(venue) <> ''),
+   CONSTRAINT tournaments_status_check CHECK (status IN ('SETUP', 'ACTIVE', 'CLOSED'))
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_tournaments_active ON tournaments (status)
+    WHERE status = 'ACTIVE';
 
 CREATE TABLE IF NOT EXISTS rings (
    id BIGSERIAL PRIMARY KEY,

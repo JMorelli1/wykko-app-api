@@ -1,5 +1,6 @@
 package com.wykko.wykko_app_api.service;
 
+import com.wykko.wykko_app_api.annotation.TournamentRequired;
 import com.wykko.wykko_app_api.exception.EventApiException;
 import com.wykko.wykko_app_api.model.dto.CalculationResponse;
 import com.wykko.wykko_app_api.model.dto.ScoreResponse;
@@ -30,11 +31,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class ScoreService {
     private final EventRepository events;
     private final EventEntryRepository entries;
@@ -42,13 +41,14 @@ public class ScoreService {
     private final UserRepository users;
     private final EventResultRepository results;
 
+    @TournamentRequired(readOnly = true, tournamentIdArgument = 1, eventNotFoundOnMissingTournament = true)
     public List<ScoreResponse> list(AccountPrincipal account, Long tournamentId, Long eventId) {
         EventAccess.requireAssignment(requireEvent(tournamentId, eventId, false), account);
         return scores.findByEventIdOrderByEntryIdAscJudgeChairNumberAsc(eventId)
                 .stream().map(ScoreResponse::from).toList();
     }
 
-    @Transactional
+    @TournamentRequired(tournamentIdArgument = 1, eventNotFoundOnMissingTournament = true)
     public SavedScore save(AccountPrincipal account, Long tournamentId, Long eventId,
             Long eventEntryId, int judgeChairNumber, BigDecimal value) {
         // Assignment and account deletion take the user lock before the event lock.
@@ -90,7 +90,7 @@ public class ScoreService {
         }
     }
 
-    @Transactional
+    @TournamentRequired(tournamentIdArgument = 1, eventNotFoundOnMissingTournament = true)
     public CalculationResponse calculate(AccountPrincipal account, Long tournamentId, Long eventId) {
         Event event = lockAssignedEvent(account, tournamentId, eventId);
         if (event.getResultState() == ResultState.PUBLISHED) {
@@ -105,7 +105,7 @@ public class ScoreService {
         return CalculationResponse.from(draft);
     }
 
-    @Transactional
+    @TournamentRequired(tournamentIdArgument = 1, eventNotFoundOnMissingTournament = true)
     public void post(AccountPrincipal account, Long tournamentId, Long eventId) {
         Event event = lockAssignedEvent(account, tournamentId, eventId);
         if (event.getResultState() == ResultState.PUBLISHED) {
@@ -118,7 +118,7 @@ public class ScoreService {
         event.setStatus(EventStatus.FINISHED);
     }
 
-    @Transactional
+    @TournamentRequired(tournamentIdArgument = 1, eventNotFoundOnMissingTournament = true)
     public void unpost(AccountPrincipal account, Long tournamentId, Long eventId) {
         Event event = lockAssignedEvent(account, tournamentId, eventId);
         if (event.getResultState() != ResultState.PUBLISHED) {
@@ -128,6 +128,7 @@ public class ScoreService {
         event.setResultState(ResultState.DRAFT);
     }
 
+    @TournamentRequired(readOnly = true, tournamentIdArgument = 1, eventNotFoundOnMissingTournament = true)
     public CalculationResponse published(AccountPrincipal account, Long tournamentId, Long eventId) {
         Event event = requireEvent(tournamentId, eventId, false);
         EventAccess.requireAssignment(event, account);
