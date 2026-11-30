@@ -15,14 +15,12 @@ import com.wykko.wykko_app_api.repository.TournamentRepository;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
 import java.util.List;
 import org.hibernate.exception.ConstraintViolationException;
-import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional(readOnly = true)
-@RequiredArgsConstructor
 public class EventEntryService {
 
     private final TournamentRepository tournaments;
@@ -30,6 +28,16 @@ public class EventEntryService {
     private final CompetitorRepository registrations;
     private final EventEntryRepository entries;
 
+    public EventEntryService(
+            TournamentRepository tournaments,
+            EventRepository events,
+            CompetitorRepository registrations,
+            EventEntryRepository entries) {
+        this.tournaments = tournaments;
+        this.events = events;
+        this.registrations = registrations;
+        this.entries = entries;
+    }
 
     public List<EventEntryResponse> list(AccountPrincipal account, Long tournamentId, Long eventId) {
         requireTournament(tournamentId);
@@ -81,11 +89,12 @@ public class EventEntryService {
                     "Competitor is already entered in this event");
         }
 
-        EventEntry saved;
         try {
-            saved =
+            EventEntry saved =
                     entries.saveAndFlush(
                             new EventEntry(event, registration));
+
+            return EventEntryResponse.from(saved);
         } catch (DataIntegrityViolationException exception) {
             if (exception.getCause() instanceof ConstraintViolationException violation
                     && "event_entries_event_id_fkey".equals(violation.getConstraintName())) {
@@ -96,8 +105,34 @@ public class EventEntryService {
                     "DUPLICATE_EVENT_ENTRY",
                     "Competitor is already entered in this event");
         }
-        event.invalidateDraft();
-        return EventEntryResponse.from(saved);
+    }
+
+    @Transactional
+    public void remove(AccountPrincipal account, Long tournamentId, Long eventId, Long entryId) {
+        requireTournament(tournamentId);
+
+        Event event = requireEvent(tournamentId, eventId, true);
+        EventAccess.requireAssignment(event, account);
+
+        if (event.getStatus() == EventStatus.FINISHED) {
+            throw new EventApiException(
+                    409,
+                    "EVENT_POSTED",
+                    "Competitors cannot be removed after results have been posted");
+        }
+
+        EventEntry entry = entries.findByIdAndEventId(entryId, eventId)
+                .orElseThrow(() ->
+                        new EventApiException(
+                                404,
+                                "EVENT_ENTRY_NOT_FOUND",
+                                "Event entry not found in the selected event"));
+
+        // Plain SQL statements only (no managed-entity state): scores first because of the restrictive FK,
+        // then the entry. Registration and other events' entries stay untouched.
+        entries.deleteScoresByEntryId(entry.getId());
+        entries.deleteEntry(entry.getId(), eventId);
+        events.markCalculationsOutdated(eventId);
     }
 
     private void requireTournament(Long tournamentId) {
@@ -120,7 +155,7 @@ public class EventEntryService {
             throw new EventApiException(
                     409,
                     "EVENT_ENTRY_LOCKED",
-                    "Competitors cannot be added after scoring has started");
+                    "Competitors cannot be added after scoring has started or results have been posted");
         }
     }
 

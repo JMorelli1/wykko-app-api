@@ -3,6 +3,7 @@ package com.wykko.wykko_app_api.service;
 import java.sql.SQLException;
 import java.util.List;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -24,7 +25,6 @@ import com.wykko.wykko_app_api.repository.TournamentRepository;
 
 import com.wykko.wykko_app_api.model.dto.AssignScorekeeperRequest;
 import com.wykko.wykko_app_api.model.enums.AccountRole;
-import com.wykko.wykko_app_api.model.enums.EventStatus;
 import com.wykko.wykko_app_api.repository.UserRepository;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
 
@@ -76,14 +76,8 @@ public class EventService {
         // Validate every supplied field before mutating the managed entity.
         String name = request.name() == null ? event.getName() : validName(request.name());
         int judgeCount = request.judgeCount() == null ? event.getJudgeCount() : validJudgeCount(request.judgeCount());
-        if (event.getStatus() != EventStatus.SETUP && judgeCount != event.getJudgeCount()) {
-            throw new EventApiException(409, "JUDGE_COUNT_LOCKED", "Judge count cannot change after scoring starts");
-        }
         event.setName(name);
-        if (judgeCount != event.getJudgeCount()) {
-            event.setJudgeCount(judgeCount);
-            event.invalidateDraft();
-        }
+        event.setJudgeCount(judgeCount);
         return save(event);
     }
 
@@ -110,19 +104,16 @@ public class EventService {
     public EventResponse assignToRing(Long tournamentId, Long eventId, Long ringId) {
         tournament(tournamentId);
         Event event = event(tournamentId, eventId, true);
-        if (event.getStatus() == EventStatus.FINISHED) {
-            throw new EventApiException(409, "EVENT_RING_LOCKED", "The ring cannot change after an event finishes");
-        }
         Ring ring = ringRepository.findByTournamentIdAndId(tournamentId, ringId)
                 .orElseThrow(() -> new RingNotFoundException(ringId));
         event.setRing(ring);
         try {
             return EventResponse.from(events.saveAndFlush(event));
         } catch (DataIntegrityViolationException ex) {
-            if (PersistenceConstraints.matches(ex, "uk_events_ring")) {
+            if (violatesConstraint(ex, "uk_events_ring")) {
                 throw new RingAlreadyAssignedException(ringId);
             }
-            if (PersistenceConstraints.matches(ex, "fk_events_ring")) {
+            if (violatesConstraint(ex, "fk_events_ring")) {
                 throw new RingNotFoundException(ringId);
             }
             throw new EventApiException(ex);
@@ -141,6 +132,15 @@ public class EventService {
         Event event = event(tournamentId, request.eventId(), true);
         event.setScorekeeper(scorekeeper);
         return save(event);
+    }
+
+    private static boolean violatesConstraint(DataIntegrityViolationException exception, String name) {
+        for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation && name.equals(violation.getConstraintName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Tournament tournament(Long id) {

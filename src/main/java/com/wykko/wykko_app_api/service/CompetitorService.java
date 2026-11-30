@@ -62,6 +62,8 @@ public class CompetitorService {
     @Transactional
     public void delete(Long tournamentId, Long registrationId) {
         Competitor registration = get(tournamentId, registrationId);
+        // This delegate MUST be integrated with scored events/matches before they are introduced.
+        // By default the application has no event or match records, only registrations.
         participationGuard.assertDeletionAllowed(registrationId);
         registrations.delete(registration);
         registrations.flush();

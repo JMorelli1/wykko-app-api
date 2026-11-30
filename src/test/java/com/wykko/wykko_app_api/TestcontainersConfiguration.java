@@ -15,12 +15,11 @@ public class TestcontainersConfiguration {
   PostgreSQLContainer postgresContainer() {
     return new PostgreSQLContainer("postgres:17-alpine")
         .withInitScripts(Arrays.asList(
-            "01-schema.sql",
-            "02-data.sql",
-            "03-sessions.sql",
-            "04-event-entries.sql",
-            "05-scores.sql",
-            "06-event-results.sql"
-        ));
+    "01-schema.sql",
+    "02-data.sql",
+    "03-sessions.sql",
+    "04-event-entries.sql",
+    "05-event-entry-scores.sql"
+));
   }
 }

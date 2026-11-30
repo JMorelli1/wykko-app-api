@@ -32,6 +32,7 @@ class EventEntryIntegrationTests extends SessionHttpTestSupport {
 
     @AfterEach
     void cleanEventEntries() {
+        jdbc.update("DELETE FROM event_entry_scores");
         jdbc.update("DELETE FROM event_entries");
         jdbc.update("DELETE FROM competitors");
         jdbc.update("DELETE FROM events");
@@ -84,6 +85,111 @@ class EventEntryIntegrationTests extends SessionHttpTestSupport {
                 event,
                 registration,
                 path);
+    }
+
+    private long addEntry(Browser admin, Setup setup, Competitor registration) throws Exception {
+        var created = admin.send("POST", setup.path(), "{\"registrationId\":%d}".formatted(registration.getId()),
+                "application/json", admin.csrf());
+        assertThat(created.statusCode()).isEqualTo(201);
+        return node(created).path("eventEntryId").asLong();
+    }
+
+    private void addScores(long entryId) {
+        jdbc.update("INSERT INTO event_entry_scores(event_entry_id, judge_number, score) VALUES (?, 1, 8.5), (?, 2, 9.0)",
+                entryId, entryId);
+    }
+
+    @Test
+    void removalDeletesOnlySelectedEntryAndScoresAndKeepsRegistrationAndOtherEvents() throws Exception {
+        Setup setup = setup();
+        Browser admin = login(AccountRole.ADMIN);
+        Competitor other = registrations.saveAndFlush(new Competitor("Noah", "Smith", setup.tournament()));
+        Event second = events.saveAndFlush(new Event(setup.tournament(), "Weapons", 3));
+        String secondPath = "/tournaments/" + setup.tournament().getId() + "/events/" + second.getId() + "/entries";
+
+        long removed = addEntry(admin, setup, setup.registration());
+        long sibling = addEntry(admin, setup, other);
+        long inOtherEvent = node(admin.send("POST", secondPath,
+                "{\"registrationId\":%d}".formatted(setup.registration().getId()), "application/json", admin.csrf()))
+                .path("eventEntryId").asLong();
+        addScores(removed);
+        addScores(sibling);
+        addScores(inOtherEvent);
+
+        var response = admin.send("DELETE", setup.path() + "/" + removed, null, null, admin.csrf());
+
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_entries WHERE id = ?", Long.class, removed)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_entry_scores WHERE event_entry_id = ?", Long.class, removed)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_entry_scores WHERE event_entry_id = ?", Long.class, sibling)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_entry_scores WHERE event_entry_id = ?", Long.class, inOtherEvent)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_entries WHERE id IN (?, ?)", Long.class, sibling, inOtherEvent)).isEqualTo(2);
+        assertThat(registrations.existsById(setup.registration().getId())).isTrue();
+        assertThat(jdbc.queryForObject("SELECT calculations_outdated FROM events WHERE id = ?", Boolean.class,
+                setup.event().getId())).isTrue();
+        assertThat(jdbc.queryForObject("SELECT calculations_outdated FROM events WHERE id = ?", Boolean.class,
+                second.getId())).isFalse();
+    }
+
+    @Test
+    void postedEventRejectsRemovalAndKeepsEverything() throws Exception {
+        Setup setup = setup();
+        Browser admin = login(AccountRole.ADMIN);
+        long entry = addEntry(admin, setup, setup.registration());
+        addScores(entry);
+        jdbc.update("UPDATE events SET status = 'FINISHED' WHERE id = ?", setup.event().getId());
+
+        var response = admin.send("DELETE", setup.path() + "/" + entry, null, null, admin.csrf());
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(node(response).path("code").asString()).isEqualTo("EVENT_POSTED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_entries WHERE id = ?", Long.class, entry)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_entry_scores WHERE event_entry_id = ?", Long.class, entry)).isEqualTo(2);
+    }
+
+    @Test
+    void reinstatedCompetitorStartsWithNoOldScores() throws Exception {
+        Setup setup = setup();
+        Browser admin = login(AccountRole.ADMIN);
+        long first = addEntry(admin, setup, setup.registration());
+        addScores(first);
+
+        assertThat(admin.send("DELETE", setup.path() + "/" + first, null, null, admin.csrf()).statusCode()).isEqualTo(204);
+        long second = addEntry(admin, setup, setup.registration());
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_entry_scores WHERE event_entry_id = ?", Long.class, second)).isZero();
+    }
+
+    @Test
+    void removingUnknownOrForeignEntryReturnsNotFound() throws Exception {
+        Setup setup = setup();
+        Browser admin = login(AccountRole.ADMIN);
+        Event second = events.saveAndFlush(new Event(setup.tournament(), "Weapons", 3));
+        String secondPath = "/tournaments/" + setup.tournament().getId() + "/events/" + second.getId() + "/entries";
+        long inOtherEvent = node(admin.send("POST", secondPath,
+                "{\"registrationId\":%d}".formatted(setup.registration().getId()), "application/json", admin.csrf()))
+                .path("eventEntryId").asLong();
+
+        for (long id : new long[]{9223372036854775807L, inOtherEvent}) {
+            var response = admin.send("DELETE", setup.path() + "/" + id, null, null, admin.csrf());
+            assertThat(response.statusCode()).isEqualTo(404);
+            assertThat(node(response).path("code").asString()).isEqualTo("EVENT_ENTRY_NOT_FOUND");
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_entries WHERE id = ?", Long.class, inOtherEvent)).isEqualTo(1);
+    }
+
+    @Test
+    void removalRequiresCsrfAndSession() throws Exception {
+        Setup setup = setup();
+        Browser admin = login(AccountRole.ADMIN);
+        long entry = addEntry(admin, setup, setup.registration());
+
+        assertThat(admin.send("DELETE", setup.path() + "/" + entry, null, null, null).statusCode()).isEqualTo(403);
+        Browser anonymous = browser();
+        assertThat(anonymous.send("DELETE", setup.path() + "/" + entry, null, null, anonymous.csrf()).statusCode())
+                .isIn(401, 403);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_entries WHERE id = ?", Long.class, entry)).isEqualTo(1);
     }
 
     @Test

@@ -7,7 +7,6 @@ import java.util.List;
 import org.hibernate.annotations.CreationTimestamp;
 
 import com.wykko.wykko_app_api.model.enums.EventStatus;
-import com.wykko.wykko_app_api.model.enums.ResultState;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -20,6 +19,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -44,8 +44,9 @@ public class Event {
     @Column(nullable = false)
     private EventStatus status = EventStatus.SETUP;
 
-    @Enumerated(EnumType.STRING)
-    private ResultState resultState;
+    /** True when the roster changed after draft calculations were last produced. */
+    @Column(name = "calculations_outdated", nullable = false)
+    private boolean calculationsOutdated = false;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
@@ -62,8 +63,8 @@ public class Event {
     @OneToMany(mappedBy = "event")
     private List<EventEntry> entries = new ArrayList<>();
 
-    @ManyToOne
-    @JoinColumn(name = "ring_id")
+    @OneToOne
+    @JoinColumn(name = "ring_id", unique = true)
     private Ring ring;
 
     @Builder
@@ -71,12 +72,6 @@ public class Event {
         this.tournament = tournament;
         this.name = name;
         this.judgeCount = judgeCount;
-    }
-
-    public void invalidateDraft() {
-        if (resultState == ResultState.DRAFT) {
-            resultState = ResultState.STALE;
-        }
     }
 
     public void setName(String name) {

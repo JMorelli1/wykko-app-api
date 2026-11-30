@@ -260,4 +260,125 @@ class EventEntryServiceTests {
         }
         verifyNoInteractions(entries, registrations);
     }
+
+    // ---- removal ----
+
+    private EventEntry existingEntry() {
+        EventEntry entry = mock(EventEntry.class);
+        when(entry.getId()).thenReturn(100L);
+        when(entries.findByIdAndEventId(100L, 10L)).thenReturn(Optional.of(entry));
+        return entry;
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EventStatus.class, names = {"SETUP", "IN_PROGRESS"})
+    void removalDeletesOnlySelectedEntryAndItsScoresAndOutdatesCalculations(EventStatus status) {
+        when(event.getStatus()).thenReturn(status);
+        EventEntry entry = existingEntry();
+
+        service.remove(admin, 1L, 10L, 100L);
+
+        var order = inOrder(entries, events);
+        order.verify(entries).deleteScoresByEntryId(100L);
+        order.verify(entries).deleteEntry(100L, 10L);
+        order.verify(events).markCalculationsOutdated(10L);
+        verify(entries, never()).deleteAll();
+        verify(entries, never()).deleteById(any());
+        verifyNoInteractions(registrations);
+    }
+
+    @Test
+    void removalKeepsTournamentRegistration() {
+        existingEntry();
+
+        service.remove(admin, 1L, 10L, 100L);
+
+        verify(registrations, never()).delete(any());
+        verify(registrations, never()).deleteById(any());
+        verifyNoMoreInteractions(registrations);
+    }
+
+    @Test
+    void postedEventRejectsRemovalWithoutChanges() {
+        when(event.getStatus()).thenReturn(EventStatus.FINISHED);
+        existingEntry();
+
+        assertThatThrownBy(() -> service.remove(admin, 1L, 10L, 100L))
+                .isInstanceOfSatisfying(EventApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(409);
+                    assertThat(ex.getCode()).isEqualTo("EVENT_POSTED");
+                });
+
+        verify(entries, never()).deleteScoresByEntryId(any());
+        verify(entries, never()).deleteEntry(any(), any());
+        verify(events, never()).markCalculationsOutdated(any());
+    }
+
+    @Test
+    void removingUnknownEntryIsNotFoundAndChangesNothing() {
+        when(entries.findByIdAndEventId(999L, 10L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.remove(admin, 1L, 10L, 999L))
+                .isInstanceOfSatisfying(EventApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(404);
+                    assertThat(ex.getCode()).isEqualTo("EVENT_ENTRY_NOT_FOUND");
+                });
+
+        verify(entries, never()).deleteScoresByEntryId(any());
+        verify(entries, never()).deleteEntry(any(), any());
+        verify(events, never()).markCalculationsOutdated(any());
+    }
+
+    @Test
+    void removalRejectsEventOutsideTournament() {
+        when(events.findForUpdate(10L, 1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.remove(admin, 1L, 10L, 100L))
+                .isInstanceOfSatisfying(EventApiException.class, ex -> assertThat(ex.getCode()).isEqualTo("EVENT_NOT_FOUND"));
+
+        verify(entries, never()).deleteEntry(any(), any());
+    }
+
+    @Test
+    void scorekeeperCannotRemoveEntryOutsideAssignment() {
+        var account = new AccountPrincipal(7L, "Score", "Keeper", "score@example.com", AccountRole.SCOREKEEPER);
+        when(event.getScorekeeper()).thenReturn(null);
+
+        assertThatThrownBy(() -> service.remove(account, 1L, 10L, 100L))
+                .isInstanceOfSatisfying(EventApiException.class, ex -> assertThat(ex.getStatus()).isEqualTo(403));
+
+        verifyNoInteractions(entries);
+    }
+
+    @Test
+    void assignedScorekeeperCanRemoveEntry() {
+        var account = new AccountPrincipal(7L, "Score", "Keeper", "score@example.com", AccountRole.SCOREKEEPER);
+        var assignee = mock(com.wykko.wykko_app_api.model.entity.User.class);
+        when(assignee.getId()).thenReturn(7L);
+        when(event.getScorekeeper()).thenReturn(assignee);
+        EventEntry entry = existingEntry();
+
+        service.remove(account, 1L, 10L, 100L);
+
+        verify(entries).deleteEntry(100L, 10L);
+    }
+
+    @Test
+    void reinstatedCompetitorGetsNewEntryAndOldScoresAreGone() {
+        EventEntry old = existingEntry();
+        service.remove(admin, 1L, 10L, 100L);
+
+        EventEntry fresh = mock(EventEntry.class);
+        when(fresh.getId()).thenReturn(101L);
+        when(fresh.getEvent()).thenReturn(event);
+        when(fresh.getRegistration()).thenReturn(registration);
+        when(entries.existsByEventIdAndRegistrationId(10L, 20L)).thenReturn(false);
+        when(entries.saveAndFlush(any(EventEntry.class))).thenReturn(fresh);
+
+        var response = service.create(admin, 1L, 10L, new CreateEventEntryRequest(20L));
+
+        assertThat(response.eventEntryId()).isEqualTo(101L).isNotEqualTo(old.getId());
+        verify(entries).deleteScoresByEntryId(100L);
+        verify(entries, never()).deleteScoresByEntryId(101L);
+    }
 }

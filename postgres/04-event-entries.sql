@@ -4,7 +4,6 @@ CREATE TABLE event_entries (
     registration_id BIGINT NOT NULL REFERENCES competitors(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT uk_event_entries_id_event UNIQUE (id, event_id),
     CONSTRAINT uk_event_entries_event_registration
         UNIQUE (event_id, registration_id)
 );

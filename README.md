@@ -2,22 +2,27 @@
 
 The Java backend for WYKKO RingReady.
 
-## Run locally
+## Before you start
 
-Install JDK 21 and start Docker Desktop or Rancher Desktop with the **Moby (dockerd)**
-engine. From the repository root, run:
+1. Install Java Development Kit (JDK) 21.
+2. Start Docker Desktop or Rancher Desktop. For Rancher Desktop, select the **Moby (dockerd)** container engine.
+3. Open a terminal in the `wykko-app-api` folder, which contains `gradlew`.
+
+Check that Java and Docker are available:
 
 ```sh
-./gradlew bootTestRun --args='--spring.profiles.active=demo'
+java -version
+docker ps
 ```
 
-The API runs at `http://localhost:8080`. Gradle starts a temporary PostgreSQL
-database and discards its data when you stop the API with **Ctrl+C**. In Windows
-PowerShell, use `.\gradlew.bat` in place of `./gradlew`.
+Java should report version 21. Docker should show a container list; an empty list
+is fine. You do not need to install Gradle or PostgreSQL separately.
+
+On Windows PowerShell, replace `./gradlew` with `.\gradlew.bat` in the commands below.
 
 ### Rancher Desktop on macOS
 
-With Rancher Desktop 1.21.0 or newer, run these commands in the same terminal before running the API or tests:
+Before running the Gradle commands, paste these settings into the same terminal:
 
 ```sh
 export DOCKER_HOST="unix://$HOME/.rd/docker.sock"
@@ -25,76 +30,204 @@ export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 export TESTCONTAINERS_HOST_OVERRIDE="$(rdctl info --field ip-address)"
 ```
 
-If Gradle cannot connect to Docker, check that `docker ps` works in that terminal.
+These settings let the tests connect to Rancher Desktop. Repeat this step when
+you open a new terminal or restart Rancher Desktop. The `rdctl info` command
+requires [Rancher Desktop 1.21.0 or newer](https://github.com/rancher-sandbox/rancher-desktop/releases/tag/v1.21.0).
+Docker Desktop users can skip this step.
+
+## Run the API
+
+```sh
+./gradlew bootTestRun
+```
+
+This starts the API at `http://localhost:8080` and creates a temporary PostgreSQL
+database automatically. The first run may take a few minutes to download files.
+Wait for the terminal message confirming that the application has started.
+
+Press **Ctrl+C** to stop. The temporary database and its data are discarded when
+the application stops. Use `bootTestRun` for this setup so the database is created
+for you.
 
 ### Run with Docker Compose instead
+
+Use this option to keep database data between runs:
 
 ```sh
 docker compose up --build api
 ```
 
-The API runs at `http://localhost:8000` with the `demo` profile enabled by default.
-Override the profile with `SPRING_PROFILES_ACTIVE`.
+This starts the API and database in Docker. The API uses `http://localhost:8000`
+with this option. Press **Ctrl+C** to stop; database data stays in a Docker volume.
 
-PostgreSQL runs the scripts in `postgres/` when it creates a fresh database. If
-you are rebuilding after a schema change, run `docker compose down --volumes`
-before starting Compose again. **This deletes the local database and its data.**
+## Sign in with a persistent session
 
-## Sign in with Postman
+After you sign in, the API stores your session in PostgreSQL and sends back a
+cookie that identifies it. You stay signed in for eight hours from login, or
+until you log out.
 
-The demo password is `demo` for both `admin@wykko.example` and `scorekeeper@wykko.example`.
+Use the Postman desktop app to try this without shell commands or `jq`.
+[Postman saves and sends session cookies automatically](https://learning.postman.com/latest-v-12/docs/use/send-requests/response-data/cookies).
+Treat the session cookie like a password.
 
-1. Send `GET /auth/csrf` and copy the `token` value from the response.
-2. Send `POST /auth/login` with the token in the `X-CSRF-TOKEN` header. Set the
-   body to **x-www-form-urlencoded** and enter the `email` and `password` fields.
-3. Send `GET /auth/me`. A `200 OK` confirms that Postman is sending the session cookie.
-4. Get a fresh token from `GET /auth/csrf` after login. Use it in the
-   `X-CSRF-TOKEN` header for requests that change data, including `POST /auth/logout`.
+Start the API with the `demo` profile enabled, as shown under [Demo accounts](#demo-accounts).
+The examples below use `http://localhost:8000` for Docker Compose. If you start
+the API with `./gradlew bootTestRun`, use port `8080` in every request instead.
+Keep using the same hostname throughout so Postman can send the saved cookie.
 
-Use the same hostname throughout so Postman can reuse the cookies. Sessions
-expire eight hours after login by default. If you receive `401 Unauthorized`,
-sign in again. If you receive `403 INVALID_CSRF`, fetch a fresh token with the
-same cookies.
+### 1. Get a CSRF token
 
-## Manage user accounts
+A cross-site request forgery (CSRF) token is an extra value the API requires when
+you sign in or change data. Send this request in Postman by choosing **GET**,
+entering the URL, and clicking **Send**:
 
-Admins can create accounts with `POST /users` and list them with `GET /users`.
-Use `GET /users?role=scorekeeper` to list real scorekeepers. Create requests accept
-`firstName`, `lastName`, `email`, `accountRole` (`ADMIN` or `SCOREKEEPER`), and
-`initialPassword`.
+```http
+GET http://localhost:8000/auth/csrf
+```
 
-For a real scorekeeper, use `GET /users/{id}` to view the account, `PATCH /users/{id}`
-to update the name or email, or `POST /users/{id}/password` with a `password` field
-to reset the password and end existing sessions. `DELETE /users/{id}` removes the
-account and clears its event assignments.
+The response looks like this; your token will be different:
 
-## Calculate and publish standings
+```json
+{
+  "token": "your-csrf-token",
+  "headerName": "X-CSRF-TOKEN"
+}
+```
 
-The routes below start with `/tournaments/{tournamentId}/events/{eventId}/scores`.
-The assigned scorekeeper can calculate, post, and unpost using a session cookie
-and CSRF token. These requests take an empty body.
+Copy the `token` value without the surrounding quotes. Postman also saves a
+cookie from this response, which must accompany the login request.
 
-| Request | What it does |
+### 2. Sign in
+
+Create a new request with method **POST** and this URL:
+
+```http
+POST http://localhost:8000/auth/login
+```
+
+In **Headers**, add `X-CSRF-TOKEN` as the key and paste your copied token as the value.
+
+In **Body**, select **x-www-form-urlencoded** and add these two fields:
+
+```text
+email       admin@wykko.example
+password    demo
+```
+
+Postman sets the form's content type automatically. Click **Send**. A successful
+login returns `200 OK` with your account details and session expiry (`expiresAt`,
+in UTC):
+
+```json
+{
+  "id": 6,
+  "firstName": "Demo",
+  "lastName": "Admin",
+  "email": "admin@wykko.example",
+  "accountRole": "admin",
+  "permissions": ["competitors:manage", "tournaments:manage", "tournaments:read", "users:create", "users:read"],
+  "expiresAt": "2026-10-25T20:00:00Z"
+}
+```
+
+### 3. Check that you are signed in
+
+Create and send this **GET** request:
+
+```http
+GET http://localhost:8000/auth/me
+```
+
+Postman sends the saved session cookie automatically. You do not need to send
+your email, password, or CSRF token for this request. A `200 OK` response with
+your account details confirms that the session works.
+
+After login, get a fresh token from `/auth/csrf` before sending another **POST**
+request, because signing in replaces the CSRF token. To sign out, send
+`POST http://localhost:8000/auth/logout` with that fresh `X-CSRF-TOKEN` header.
+A successful logout returns `204 No Content`.
+
+If a request returns `401 Unauthorized`, sign in again. If it returns `403` with
+`INVALID_CSRF`, get a fresh CSRF token and retry with the same saved cookies.
+
+### Demo accounts
+>The docker compose enables this by default, you can control this by setting a `SPRING_PROFILES_ACTIVE` env var in your terminal.
+
+Enable the `demo` profile explicitly:
+
+```sh
+./gradlew bootTestRun --args='--spring.profiles.active=demo'
+```
+
+| Email | Public demo password | Account role |
+| --- | --- | --- |
+| `admin@wykko.example` | `demo` | `admin` |
+| `scorekeeper@wykko.example` | `demo` | `scorekeeper` |
+
+Provisioning preserves existing IDs, roles, and hashes on restart. Demo identities
+are marked in the database and their emails are reserved against real-account
+creation. With `demo` disabled, both demo logins and previously stored demo sessions
+are rejected. Real accounts can authenticate with demo mode disabled. Existing
+sample users without password hashes cannot log in.
+
+### Permissions
+
+| Role | Permissions |
 | --- | --- |
-| `POST /calculate` | Requires a score for every entry from every judge. Saves and returns draft standings. |
-| `POST /post` | Publishes the current draft and marks the event `FINISHED`. A missing or stale draft returns `409 CALCULATION_REQUIRED`. |
-| `POST /unpost` | Returns published standings to `DRAFT` and keeps the event `FINISHED`. |
-| `GET /published` | Returns official standings to admins and the assigned scorekeeper. Returns `404 RESULTS_NOT_PUBLISHED` while results are unpublished. |
+| Admin | `users:read`, `users:create`, `users:manage`, `tournaments:read`, `tournaments:manage`, `competitors:manage` |
+| Scorekeeper | `tournaments:read`, `scores:write`, `scores:calculate`, `scores:post`, `scores:unpost` |
 
-Standings include each entry's placement total, average, and place. Competitors
-can share a place, including fourth. Entries below fourth have a `null` place.
+`GET /auth/me` accepts either role. All unlisted application routes are denied.
 
-Unpost before correcting published scores. Changes to scores, entries, or judge
-count make an existing draft `STALE`. Recalculate and review it before posting
-again. An unchanged draft can be reposted immediately. The roster, judge count,
-and ring assignment stay locked after an event finishes.
+### User account management
 
-To fill in missing scores for local testing, run `./script/seed-event-scores.sh 42`
-while the Compose database is running. Replace `42` with the ID of an unposted
-event that has a ring and entries. The script preserves existing scores and marks
-a draft stale when it adds scores.
+| Request | Permission | Result |
+| --- | --- | --- |
+| `GET /users` | `users:read` | List all users. Use `?role=scorekeeper` to list real scorekeepers. |
+| `POST /users` | `users:create` | Create an account and return it with status `201`. |
+| `GET /users/{id}` | `users:read` | Return a real scorekeeper account. |
+| `PATCH /users/{id}` | `users:manage` | Update a real scorekeeper's profile and return the updated account. |
+| `POST /users/{id}/password` | `users:manage` | Replace a real scorekeeper's password, invalidate their sessions, and return `204`. |
+| `DELETE /users/{id}` | `users:manage` | Delete a real scorekeeper, clear their event assignments, and return `204`. Events and their entries are preserved. |
+
+Creation accepts `firstName`, `lastName`, `email`, `accountRole` (`ADMIN` or
+`SCOREKEEPER`), and `initialPassword`. Last name is required for every account.
+Profile updates accept `firstName`, `lastName`, and `email`. Omitted fields
+keep their values. Supplied profile fields must be nonblank strings. Password replacement
+accepts a body with a `password` field. All writes require a CSRF token.
+
+Account-by-ID operations return `404 USER_NOT_FOUND` for missing, admin, and
+demo accounts. Duplicate emails return `409 EMAIL_EXISTS`. Signed-in
+scorekeepers receive `403` on user management routes.
 
 ## Test and build
 
-Run `./gradlew test` and open `build/reports/tests/test/index.html` for the test
-report. Run `./gradlew build` to test and package the API in `build/libs/`.
+Run the tests:
+
+```sh
+./gradlew test
+```
+
+Open `build/reports/tests/test/index.html` in a browser to see the results.
+
+To run the tests and package the application together:
+
+```sh
+./gradlew build
+```
+
+The packaged application is saved in `build/libs/`. GitHub Actions also builds
+and tests pull requests and pushes to `main` automatically.
+
+## If something goes wrong
+
+- **Docker connection error:** Check that Docker Desktop or Rancher Desktop has finished starting. Run `docker ps` again.
+- **Rancher Desktop connection timeout:** Run the macOS settings above again, then retry your command.
+- **`rdctl info` is not recognized:** Check `rdctl version` and update Rancher Desktop to 1.21.0 or newer.
+- **Tests work in the terminal but fail in IntelliJ:** Run them from the same terminal for now. IntelliJ run configurations need their own environment variables.
+
+For other container setups, see the [Testcontainers setup guide](https://java.testcontainers.org/supported_docker_environment/).
+
+## Competitor registration API
+
+See [COMPETITOR_FEATURE.md](COMPETITOR_FEATURE.md) for endpoints, required database migration, tests and deletion-scoring integration requirements.

@@ -1,28 +1,16 @@
 package com.wykko.wykko_app_api.service;
 
-import com.wykko.wykko_app_api.exception.CompetitorDeleteBlockedException;
-import com.wykko.wykko_app_api.model.entity.Event;
-import com.wykko.wykko_app_api.model.enums.EventStatus;
-import com.wykko.wykko_app_api.repository.EventRepository;
-import com.wykko.wykko_app_api.repository.ScoreRepository;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/**
+ * Extension seam for the event/match module, which is not in the supplied API yet.
+ * The current API stores registrations only, so it has no scored entries to inspect.
+ * Before accepting event entries, replace this guard with a transactional check that
+ * refuses deletion when scores/results exist and cascades unscored associations.
+ */
 @Component
-@RequiredArgsConstructor
 public class CompetitorParticipationGuard {
-    private final EventRepository events;
-    private final ScoreRepository scores;
-
-    // The caller holds these event locks through registration deletion.
     public void assertDeletionAllowed(Long registrationId) {
-        var associated = events.findAllForRegistrationForUpdate(registrationId);
-        if (associated.isEmpty()) {
-            return;
-        }
-        if (associated.stream().anyMatch(event -> event.getStatus() == EventStatus.FINISHED)
-                || scores.existsByEventIdIn(associated.stream().map(Event::getId).toList())) {
-            throw new CompetitorDeleteBlockedException();
-        }
+        // No event/match persistence exists in this snapshot of the API.
     }
 }
