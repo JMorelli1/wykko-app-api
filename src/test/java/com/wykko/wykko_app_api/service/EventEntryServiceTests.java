@@ -7,6 +7,7 @@ import com.wykko.wykko_app_api.model.entity.Competitor;
 import com.wykko.wykko_app_api.model.entity.Event;
 import com.wykko.wykko_app_api.model.entity.EventEntry;
 import com.wykko.wykko_app_api.model.enums.EventStatus;
+import com.wykko.wykko_app_api.model.enums.ResultState;
 import com.wykko.wykko_app_api.repository.CompetitorRepository;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
@@ -259,5 +260,113 @@ class EventEntryServiceTests {
                     .isInstanceOfSatisfying(EventApiException.class, ex -> assertThat(ex.getStatus()).isEqualTo(403));
         }
         verifyNoInteractions(entries, registrations);
+    }
+
+    // ---- removal ----
+
+    private EventEntry existingEntry() {
+        EventEntry entry = mock(EventEntry.class);
+        when(entry.getId()).thenReturn(100L);
+        when(entries.findByIdAndEventId(100L, 10L)).thenReturn(Optional.of(entry));
+        return entry;
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EventStatus.class, names = {"SETUP", "IN_PROGRESS"})
+    void removalDeletesOnlySelectedEntryAndOutdatesDraft(EventStatus status) {
+        when(event.getStatus()).thenReturn(status);
+        EventEntry entry = existingEntry();
+
+        service.remove(admin, 1L, 10L, 100L);
+
+        var order = inOrder(entries, event);
+        order.verify(entries).delete(entry);
+        order.verify(entries).flush();
+        order.verify(event).invalidateDraft();
+        verify(entries, never()).deleteAll();
+        verify(entries, never()).deleteById(any());
+    }
+
+    @Test
+    void removalKeepsTournamentRegistration() {
+        existingEntry();
+
+        service.remove(admin, 1L, 10L, 100L);
+
+        verifyNoInteractions(registrations);
+    }
+
+    @Test
+    void postedEventRejectsRemovalWithoutChanges() {
+        when(event.getResultState()).thenReturn(ResultState.PUBLISHED);
+        existingEntry();
+
+        assertThatThrownBy(() -> service.remove(admin, 1L, 10L, 100L))
+                .isInstanceOfSatisfying(EventApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(409);
+                    assertThat(ex.getCode()).isEqualTo("EVENT_POSTED");
+                });
+
+        verify(entries, never()).delete(any());
+        verify(event, never()).invalidateDraft();
+    }
+
+    @Test
+    void removingUnknownEntryIsNotFoundAndChangesNothing() {
+        when(entries.findByIdAndEventId(999L, 10L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.remove(admin, 1L, 10L, 999L))
+                .isInstanceOfSatisfying(EventApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(404);
+                    assertThat(ex.getCode()).isEqualTo("EVENT_ENTRY_NOT_FOUND");
+                });
+
+        verify(entries, never()).delete(any());
+        verify(event, never()).invalidateDraft();
+    }
+
+    @Test
+    void removalRejectsEventOutsideTournament() {
+        when(events.findForUpdate(10L, 1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.remove(admin, 1L, 10L, 100L))
+                .isInstanceOfSatisfying(EventApiException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo("EVENT_NOT_FOUND"));
+
+        verifyNoInteractions(entries);
+    }
+
+    @Test
+    void removalRejectsUnknownTournament() {
+        when(tournaments.existsById(99L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.remove(admin, 99L, 10L, 100L))
+                .isInstanceOf(TournamentNotFoundException.class);
+
+        verifyNoInteractions(entries);
+    }
+
+    @Test
+    void scorekeeperCannotRemoveEntryOutsideAssignment() {
+        var account = new AccountPrincipal(7L, "Score", "Keeper", "score@example.com", AccountRole.SCOREKEEPER);
+        when(event.getScorekeeper()).thenReturn(null);
+
+        assertThatThrownBy(() -> service.remove(account, 1L, 10L, 100L))
+                .isInstanceOfSatisfying(EventApiException.class, ex -> assertThat(ex.getStatus()).isEqualTo(403));
+
+        verifyNoInteractions(entries);
+    }
+
+    @Test
+    void assignedScorekeeperCanRemoveEntry() {
+        var account = new AccountPrincipal(7L, "Score", "Keeper", "score@example.com", AccountRole.SCOREKEEPER);
+        var assignee = mock(com.wykko.wykko_app_api.model.entity.User.class);
+        when(assignee.getId()).thenReturn(7L);
+        when(event.getScorekeeper()).thenReturn(assignee);
+        EventEntry entry = existingEntry();
+
+        service.remove(account, 1L, 10L, 100L);
+
+        verify(entries).delete(entry);
     }
 }
