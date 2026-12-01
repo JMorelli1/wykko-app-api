@@ -31,3 +31,12 @@ A restrictive foreign key referencing the event makes deletion fail with 409 EVE
 ## Run and review
 Use Java 21 and start Docker Desktop, then run ./gradlew test from the repository folder. Integration tests use disposable PostgreSQL containers and the production initialization SQL.
 Review this contract with the UI developer before connecting the frontend. No message has been sent and nothing has been pushed.
+
+## Removing an event competitor
+DELETE /tournaments/{tournamentId}/events/{eventId}/entries/{entryId} returns 204. Same access rules as adding entries: administrators, or the scorekeeper assigned to the event (others get 403 FORBIDDEN). CSRF header required.
+- While the event's results are posted (`PUBLISHED`), removal returns 409 EVENT_POSTED and nothing changes. Unpost first.
+- Unknown entry, or an entry belonging to another event: 404 EVENT_ENTRY_NOT_FOUND.
+- Deletes the entry. Its raw scores and calculated results are removed by the database cascade in the same transaction. The tournament registration and the competitor's entries in other events are kept.
+- A draft calculation becomes `STALE`, so it must be recalculated before posting.
+- Re-adding the competitor follows the existing entry rules (SETUP only). It creates a new entry id with no scores.
+- No database migration is needed.
