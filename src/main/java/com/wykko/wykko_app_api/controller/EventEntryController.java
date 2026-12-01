@@ -8,6 +8,7 @@ import com.wykko.wykko_app_api.model.dto.EventEntryResponse;
 import com.wykko.wykko_app_api.service.EventEntryService;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,5 +39,12 @@ public class EventEntryController {
             @PathVariable Long eventId,
             @RequestBody CreateEventEntryRequest request) {
         return eventEntries.create(account, tournamentId, eventId, request);
+    }
+
+    @DeleteMapping("/{entryId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void remove(@AuthenticationPrincipal AccountPrincipal account, @PathVariable Long tournamentId,
+            @PathVariable Long eventId, @PathVariable Long entryId) {
+        eventEntries.remove(account, tournamentId, eventId, entryId);
     }
 }
