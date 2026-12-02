@@ -14,6 +14,8 @@ import com.wykko.wykko_app_api.exception.RingNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateEventRequest;
 import com.wykko.wykko_app_api.model.dto.EventResponse;
 import com.wykko.wykko_app_api.model.dto.PatchEventRequest;
+import com.wykko.wykko_app_api.model.dto.RingResponse;
+import com.wykko.wykko_app_api.model.enums.ResultState;
 import com.wykko.wykko_app_api.model.entity.Event;
 import com.wykko.wykko_app_api.model.entity.Ring;
 import com.wykko.wykko_app_api.model.entity.Tournament;
@@ -100,9 +102,17 @@ public class EventService {
         }
     }
 
-    @TournamentRequired
-    public EventResponse assignToRing(Long tournamentId, Long eventId, Long ringId) {
+    @TournamentRequired(readOnly = true, tournamentIdArgument = 1)
+    public List<RingResponse> availableRings(AccountPrincipal account, Long tournamentId, Long eventId) {
+        Event event = event(tournamentId, eventId, false);
+        requireRingAssignmentAccess(event, account);
+        return ringRepository.findAvailableInTournament(tournamentId).stream().map(RingResponse::from).toList();
+    }
+
+    @TournamentRequired(tournamentIdArgument = 1)
+    public EventResponse assignToRing(AccountPrincipal account, Long tournamentId, Long eventId, Long ringId) {
         Event event = event(tournamentId, eventId, true);
+        requireRingAssignmentAccess(event, account);
         if (event.getStatus() == EventStatus.FINISHED) {
             throw new EventApiException(409, "EVENT_RING_LOCKED", "The ring cannot change after an event finishes");
         }
@@ -119,6 +129,14 @@ public class EventService {
                 throw new RingNotFoundException(ringId);
             }
             throw new EventApiException(ex);
+        }
+    }
+
+    private static void requireRingAssignmentAccess(Event event, AccountPrincipal account) {
+        EventAccess.requireAssignment(event, account);
+        if (account.accountRole() == AccountRole.SCOREKEEPER &&
+                (event.getStatus() != EventStatus.SETUP || event.getRing() != null || event.getResultState() == ResultState.PUBLISHED)) {
+            throw new EventApiException(409, "EVENT_RING_LOCKED", "Only an unstarted event without a ring can be assigned by a scorekeeper");
         }
     }
 

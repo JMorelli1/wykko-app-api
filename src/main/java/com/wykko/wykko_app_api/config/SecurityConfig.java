@@ -81,8 +81,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/tournaments/*/competitors/*").hasAuthority("competitors:manage")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/events", "/tournaments/*/events/*").hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/events").hasAuthority("tournaments:manage")
-                        .requestMatchers(HttpMethod.PATCH, "/tournaments/*/events/assignScorekeeper",
-                                "/tournaments/*/events/assignToRing").hasAuthority("tournaments:manage")
+                        .requestMatchers(HttpMethod.GET, "/tournaments/*/events/*/available-rings").hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
+                        .requestMatchers(HttpMethod.PATCH, "/tournaments/*/events/assignScorekeeper").hasAuthority("tournaments:manage")
+                        .requestMatchers(HttpMethod.PATCH, "/tournaments/*/events/assignToRing").hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
                         .requestMatchers(HttpMethod.PATCH, "/tournaments/*/events/*").hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
                         .requestMatchers(HttpMethod.DELETE, "/tournaments/*/events/*").hasAuthority("tournaments:manage")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/events/*/entries").hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
