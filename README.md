@@ -70,16 +70,15 @@ account and clears its event assignments.
 
 ## Score events and publish standings
 
-The routes below start with `/tournaments/{tournamentId}/events/{eventId}/scores`.
-Administrators can score any event, including events without a scorekeeper.
-Scorekeepers can score their assigned events. All requests require a session
-cookie. Writes also require a CSRF token. Calculate, post, and unpost take an
-empty body.
+Use `/tournaments/{tournamentId}/events/{eventId}/scores` as the base path.
+Admins can score any event. Scorekeepers can score their assigned events.
+Use a session cookie for all requests and a CSRF token for writes. The three
+POST requests take an empty body.
 
 | Request | What it does |
 | --- | --- |
-| `GET` | Lists the event's saved scores. |
-| `PUT` | Enters or corrects a score using `entryId`, `judgeChairNumber`, and `score`. The event needs an assigned ring. |
+| `GET` | Lists saved scores. |
+| `PUT` | Saves a score for an event with a ring. Send `entryId`, `judgeChairNumber`, and `score`. |
 | `POST /calculate` | Requires a score for every entry from every judge. Saves and returns draft standings. |
 | `POST /post` | Publishes the current draft and marks the event `FINISHED`. A missing or stale draft returns `409 CALCULATION_REQUIRED`. |
 | `POST /unpost` | Returns published standings to `DRAFT` and keeps the event `FINISHED`. |
@@ -93,62 +92,41 @@ count make an existing draft `STALE`. Recalculate and review it before posting
 again. An unchanged draft can be reposted immediately. The roster, judge count,
 and ring assignment stay locked after an event finishes.
 
-To fill in missing scores for local testing, run `./script/seed-event-scores.sh 42`
-for one event or `./script/seed-event-scores.sh all` for every eligible event
-across open tournaments while the Compose database is running. Events need at
-least one entry. If an event has no ring, the script assigns the available ring
-with the lowest ID in the same tournament. Rings used only by finished events
-are available for reuse. Bulk mode reports skipped events, including events
-without an available ring, events with posted results, and events in closed
-tournaments. The script preserves existing scores and marks a draft stale when
-it adds scores.
-To test the export, calculate and post each event's standings, then close the
-tournament.
+With the Compose database running, use `./script/seed-event-scores.sh 42` to
+fill in missing scores for event 42 or pass `all` to seed eligible events across
+open tournaments. The script assigns a free ring in the same tournament when
+needed, reuses rings from finished events, and reports skipped events in bulk
+mode. Added scores make an existing draft stale.
 
 ## Tournament status
 
-Tournament responses include `status`. New tournaments start in `SETUP`.
-Administrators and scorekeepers can identify the current tournament by finding
-the `ACTIVE` item in `GET /tournaments`. If none is active, the list has no
-`ACTIVE` item.
+New tournaments start in `SETUP`. Use `GET /tournaments` to find the current
+`ACTIVE` tournament.
 
-Administrators can send `POST /tournaments/{tournamentId}/activate` with an empty
-body, a session cookie, and a CSRF token. It returns `200 OK` with the saved
-`ACTIVE` tournament, including on retries. Any `SETUP` tournament can be
-activated. If another tournament is active, the API returns
-`409 ACTIVE_TOURNAMENT_EXISTS`. A closed tournament returns
-`409 TOURNAMENT_CLOSED`.
+Admins use these routes with a session cookie, a CSRF token, and an empty body.
+Both return the saved tournament on success, including on retries.
 
-Administrators can send `POST /tournaments/{tournamentId}/close` with the same
-session, CSRF, and empty-body requirements. Both `SETUP` and `ACTIVE` tournaments
-can close. Post every event's results first or the API returns
-`409 TOURNAMENT_EVENTS_NOT_POSTED`. An empty tournament can close. The API
-returns `200 OK` with the saved `CLOSED` tournament, including on retries.
-Closing the active tournament frees the slot for another tournament.
+| Request | What it does |
+| --- | --- |
+| `POST /tournaments/{tournamentId}/activate` | Activates a tournament in `SETUP`. If another tournament is active, returns `409 ACTIVE_TOURNAMENT_EXISTS`. |
+| `POST /tournaments/{tournamentId}/close` | Closes a tournament in `SETUP` or `ACTIVE`. If any event has unposted results, returns `409 TOURNAMENT_EVENTS_NOT_POSTED`. Tournaments with no events can close. |
 
-Setup and scoring writes are available in both open statuses. After permanent
-closure they return `409 TOURNAMENT_CLOSED`. Tournament data and published
-results remain readable under their existing permissions.
+Closure is permanent. Reads remain available under existing permissions.
+Tournament writes return `409 TOURNAMENT_CLOSED`.
 
-Use `@TournamentRequired` on public service methods that target an existing
-tournament. Set `readOnly = true` for reads. Writes use the default and lock
-the tournament through the transaction. When the tournament ID is the second
-argument, set `tournamentIdArgument = 1`. Call annotated methods through their
-injected service bean so the proxy runs.
+For service methods that target an existing tournament, use
+`@TournamentRequired` through an injected service bean. Set `readOnly = true`
+for reads and `tournamentIdArgument = 1` when the ID is the second argument.
+Writes lock the tournament for the transaction.
 
 ## Download tournament results
 
-An administrator with a valid session can send
-`GET /tournaments/{tournamentId}/results/export` to download
-`<tournament_name>-<YYYY-MM-DD>-results.xlsx`. The date comes from the
-tournament start time in UTC. Close the tournament before
-downloading it. An open tournament returns `409 TOURNAMENT_NOT_CLOSED`.
+Admins can download results with `GET /tournaments/{tournamentId}/results/export`.
+Close the tournament first to avoid `409 TOURNAMENT_NOT_CLOSED`.
 
-| Tab | Contents |
-| --- | --- |
-| Overview | Tournament name, venue, start time in UTC, status, and counts of registered competitors, events, and posted results. |
-| Competitors | Registration ID and final roster name for every registered competitor. |
-| Events | Event ID, event name, ring, judge count, registration ID, posted competitor name, place, placement points, and average. Unplaced entries have a blank place. |
+The file is named `<tournament_name>-<YYYY-MM-DD>-results.xlsx` using the UTC
+start date. It includes **Overview** for tournament details and counts,
+**Competitors** for the full roster, and **Events** for posted standings.
 
 ## Test and build
 
