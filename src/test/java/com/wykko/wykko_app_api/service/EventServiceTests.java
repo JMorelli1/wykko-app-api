@@ -1,7 +1,6 @@
 package com.wykko.wykko_app_api.service;
 
 import com.wykko.wykko_app_api.exception.EventApiException;
-import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateEventRequest;
 import com.wykko.wykko_app_api.model.dto.PatchEventRequest;
 import com.wykko.wykko_app_api.model.entity.Event;
@@ -9,7 +8,6 @@ import com.wykko.wykko_app_api.model.entity.Tournament;
 import com.wykko.wykko_app_api.repository.EventRepository;
 import com.wykko.wykko_app_api.repository.RingRepository;
 import com.wykko.wykko_app_api.repository.TournamentRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
@@ -30,7 +28,6 @@ class EventServiceTests {
     UserRepository users = mock(UserRepository.class);
     EventService service = new EventService(events, tournaments, ringRepository, users);
     Tournament tournament = Tournament.builder().name("T").build();
-    @BeforeEach void setup() { when(tournaments.findById(1L)).thenReturn(Optional.of(tournament)); }
     @Test void invalidRenameDoesNotMutateOrSave() {
         Event event = Event.builder().tournament(tournament).judgeCount(3).name("Original").build();
         when(events.findForUpdate(2L, 1L)).thenReturn(Optional.of(event));
@@ -54,6 +51,7 @@ class EventServiceTests {
         verify(events, never()).saveAndFlush(any());
     }
     @Test void databaseFailureHasAnEventSpecificError() {
+        when(tournaments.getReferenceById(1L)).thenReturn(tournament);
         when(events.saveAndFlush(any())).thenThrow(new DataAccessResourceFailureException("offline"));
         assertThatThrownBy(() -> service.create(1L, new CreateEventRequest("Name", 5)))
                 .isInstanceOfSatisfying(EventApiException.class, ex -> {
@@ -61,11 +59,6 @@ class EventServiceTests {
                     assertThat(ex.getCode()).isEqualTo("EVENT_SAVE_FAILED");
                 });
     }
-    @Test void unknownTournamentIsNotAnEmptyList() {
-        assertThatThrownBy(() -> service.list(admin, 99L)).isInstanceOf(TournamentNotFoundException.class);
-        verifyNoInteractions(events);
-    }
-
     @Test void assignsReplacesAndClearsScorekeeper() {
         Event event = new Event(tournament, "Original", 3);
         when(events.findForUpdate(2L, 1L)).thenReturn(Optional.of(event));

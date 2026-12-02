@@ -1,8 +1,8 @@
 package com.wykko.wykko_app_api.service;
 
+import com.wykko.wykko_app_api.annotation.TournamentRequired;
 import com.wykko.wykko_app_api.exception.CompetitorNotFoundException;
 import com.wykko.wykko_app_api.exception.CompetitorValidationException;
-import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateCompetitorRequest;
 import com.wykko.wykko_app_api.model.dto.ValidationApiError.FieldIssue;
 import com.wykko.wykko_app_api.model.entity.Competitor;
@@ -12,33 +12,30 @@ import com.wykko.wykko_app_api.repository.TournamentRepository;
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Service
-@Transactional(readOnly = true)
 @RequiredArgsConstructor 
 public class CompetitorService {
     private final TournamentRepository tournaments;
     private final CompetitorRepository registrations;
     private final CompetitorParticipationGuard participationGuard;
 
+    @TournamentRequired(readOnly = true)
     public List<Competitor> list(Long tournamentId) {
-        requireTournament(tournamentId);
         return registrations.findAllByTournamentIdOrderByLastNameAscFirstNameAscIdAsc(tournamentId);
     }
 
+    @TournamentRequired(readOnly = true)
     public Competitor get(Long tournamentId, Long registrationId) {
-        requireTournament(tournamentId);
-        return registrations.findByIdAndTournamentId(registrationId, tournamentId)
-                .orElseThrow(CompetitorNotFoundException::new);
+        return findRegistration(tournamentId, registrationId);
     }
 
-    @Transactional
+    @TournamentRequired
     public Competitor create(Long tournamentId, CreateCompetitorRequest request) {
-        var tournament = tournaments.findById(tournamentId).orElseThrow(() -> new TournamentNotFoundException(tournamentId));
+        var tournament = tournaments.getReferenceById(tournamentId);
         validate(request);
         return registrations.saveAndFlush(
             Competitor
@@ -50,25 +47,26 @@ public class CompetitorService {
         );
     }
 
-    @Transactional
+    @TournamentRequired
     public Competitor update(Long tournamentId, Long registrationId, CreateCompetitorRequest request) {
-        Competitor registration = get(tournamentId, registrationId);
+        Competitor registration = findRegistration(tournamentId, registrationId);
         validate(request);
         registration.setFirstName(request.firstName().strip());
         registration.setLastName(request.lastName().strip());
         return registrations.saveAndFlush(registration);
     }
 
-    @Transactional
+    @TournamentRequired
     public void delete(Long tournamentId, Long registrationId) {
-        Competitor registration = get(tournamentId, registrationId);
+        Competitor registration = findRegistration(tournamentId, registrationId);
         participationGuard.assertDeletionAllowed(registrationId);
         registrations.delete(registration);
         registrations.flush();
     }
 
-    private void requireTournament(Long id) {
-        if (!tournaments.existsById(id)) throw new TournamentNotFoundException(id);
+    private Competitor findRegistration(Long tournamentId, Long registrationId) {
+        return registrations.findByIdAndTournamentId(registrationId, tournamentId)
+                .orElseThrow(CompetitorNotFoundException::new);
     }
 
     private static void validate(CreateCompetitorRequest input) {

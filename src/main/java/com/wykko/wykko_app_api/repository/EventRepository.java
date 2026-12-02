@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.EntityGraph;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,14 +13,25 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.wykko.wykko_app_api.model.entity.Event;
+import com.wykko.wykko_app_api.model.enums.ResultState;
 
 @Repository 
 public interface EventRepository extends JpaRepository<Event, Long> {
+    @Query("""
+            select count(e) from Event e
+            where e.tournament.id = :tournamentId
+            and (e.resultState is null or e.resultState <> :published)
+            """)
+    long countUnpublished(@Param("tournamentId") Long tournamentId, @Param("published") ResultState published);
+
     @Modifying
     @Query("delete from Event e where e.id = :eventId and e.tournament.id = :tournamentId")
     int deleteInTournament(@Param("tournamentId") Long tournamentId, @Param("eventId") Long eventId);
 
     List<Event> findAllByTournamentIdOrderByIdAsc(Long tournamentId);
+
+    @EntityGraph(attributePaths = "ring")
+    List<Event> findAllWithRingByTournamentIdOrderByIdAsc(Long tournamentId);
     List<Event> findAllByTournamentIdAndScorekeeperIdOrderByIdAsc(Long tournamentId, Long scorekeeperId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

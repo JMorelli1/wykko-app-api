@@ -68,14 +68,17 @@ to update the name or email, or `POST /users/{id}/password` with a `password` fi
 to reset the password and end existing sessions. `DELETE /users/{id}` removes the
 account and clears its event assignments.
 
-## Calculate and publish standings
+## Score events and publish standings
 
-The routes below start with `/tournaments/{tournamentId}/events/{eventId}/scores`.
-The assigned scorekeeper can calculate, post, and unpost using a session cookie
-and CSRF token. These requests take an empty body.
+Use `/tournaments/{tournamentId}/events/{eventId}/scores` as the base path.
+Admins can score any event. Scorekeepers can score their assigned events.
+Use a session cookie for all requests and a CSRF token for writes. The three
+POST requests take an empty body.
 
 | Request | What it does |
 | --- | --- |
+| `GET` | Lists saved scores. |
+| `PUT` | Saves a score for an event with a ring. Send `entryId`, `judgeChairNumber`, and `score`. |
 | `POST /calculate` | Requires a score for every entry from every judge. Saves and returns draft standings. |
 | `POST /post` | Publishes the current draft and marks the event `FINISHED`. A missing or stale draft returns `409 CALCULATION_REQUIRED`. |
 | `POST /unpost` | Returns published standings to `DRAFT` and keeps the event `FINISHED`. |
@@ -89,10 +92,41 @@ count make an existing draft `STALE`. Recalculate and review it before posting
 again. An unchanged draft can be reposted immediately. The roster, judge count,
 and ring assignment stay locked after an event finishes.
 
-To fill in missing scores for local testing, run `./script/seed-event-scores.sh 42`
-while the Compose database is running. Replace `42` with the ID of an unposted
-event that has a ring and entries. The script preserves existing scores and marks
-a draft stale when it adds scores.
+With the Compose database running, use `./script/seed-event-scores.sh 42` to
+fill in missing scores for event 42 or pass `all` to seed eligible events across
+open tournaments. The script assigns a free ring in the same tournament when
+needed, reuses rings from finished events, and reports skipped events in bulk
+mode. Added scores make an existing draft stale.
+
+## Tournament status
+
+New tournaments start in `SETUP`. Use `GET /tournaments` to find the current
+`ACTIVE` tournament.
+
+Admins use these routes with a session cookie, a CSRF token, and an empty body.
+Both return the saved tournament on success, including on retries.
+
+| Request | What it does |
+| --- | --- |
+| `POST /tournaments/{tournamentId}/activate` | Activates a tournament in `SETUP`. If another tournament is active, returns `409 ACTIVE_TOURNAMENT_EXISTS`. |
+| `POST /tournaments/{tournamentId}/close` | Closes a tournament in `SETUP` or `ACTIVE`. If any event has unposted results, returns `409 TOURNAMENT_EVENTS_NOT_POSTED`. Tournaments with no events can close. |
+
+Closure is permanent. Reads remain available under existing permissions.
+Tournament writes return `409 TOURNAMENT_CLOSED`.
+
+For service methods that target an existing tournament, use
+`@TournamentRequired` through an injected service bean. Set `readOnly = true`
+for reads and `tournamentIdArgument = 1` when the ID is the second argument.
+Writes lock the tournament for the transaction.
+
+## Download tournament results
+
+Admins can download results with `GET /tournaments/{tournamentId}/results/export`.
+Close the tournament first to avoid `409 TOURNAMENT_NOT_CLOSED`.
+
+The file is named `<tournament_name>-<YYYY-MM-DD>-results.xlsx` using the UTC
+start date. It includes **Overview** for tournament details and counts,
+**Competitors** for the full roster, and **Events** for posted standings.
 
 ## Test and build
 

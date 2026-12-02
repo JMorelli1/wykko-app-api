@@ -5,13 +5,12 @@ import java.util.List;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+import com.wykko.wykko_app_api.annotation.TournamentRequired;
 import com.wykko.wykko_app_api.exception.EventApiException;
 import com.wykko.wykko_app_api.exception.RingDeleteException;
 import com.wykko.wykko_app_api.exception.RingNotFoundException;
 import com.wykko.wykko_app_api.exception.RingSaveException;
-import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateRingRequest;
 import com.wykko.wykko_app_api.model.dto.PatchRingRequest;
 import com.wykko.wykko_app_api.model.entity.Ring;
@@ -29,21 +28,19 @@ public class RingService {
     private final RingRepository ringRepository;
     private final TournamentRepository tournamentRepository;
     
-    @Transactional(readOnly = true)
+    @TournamentRequired(readOnly = true)
     public List<Ring> getRingList(Long tournamentId) {
-        requireTournament(tournamentId);
         return ringRepository.findAllByTournamentId(tournamentId);
     }
 
-    @Transactional(readOnly = true)
+    @TournamentRequired(readOnly = true)
     public Ring getRing(Long tournamentId, Long id) {
-        requireTournament(tournamentId);
-        return ringRepository.findByTournamentIdAndId(tournamentId, id).orElseThrow(() -> new RingNotFoundException(id));
+        return findRing(tournamentId, id);
     }
     
-    @Transactional
+    @TournamentRequired
     public Ring createRing(Long tournamentId, CreateRingRequest ringRequest){
-        Tournament tournament = tournamentRepository.findById(tournamentId).orElseThrow(() -> new TournamentNotFoundException(tournamentId));
+        Tournament tournament = tournamentRepository.getReferenceById(tournamentId);
         Ring newRing = Ring.builder()
             .name(ringRequest.name())
             .location(ringRequest.location())
@@ -58,9 +55,9 @@ public class RingService {
         }
     }
 
-    @Transactional
+    @TournamentRequired
     public Ring patchRing(Long tournamentId, Long ringId, PatchRingRequest request) {
-        Ring ring = getRing(tournamentId, ringId);
+        Ring ring = findRing(tournamentId, ringId);
         if (request.name() != null) ring.setName(request.name());
         if (request.location() != null) ring.setLocation(request.location());
         try {
@@ -71,9 +68,9 @@ public class RingService {
         }
     }
 
-    @Transactional
+    @TournamentRequired
     public void deleteRing(Long tournamentId, Long ringId) {
-        Ring ring = getRing(tournamentId, ringId);
+        Ring ring = findRing(tournamentId, ringId);
         try {
             ringRepository.delete(ring);
             ringRepository.flush();
@@ -87,7 +84,7 @@ public class RingService {
         }
     }
 
-    private void requireTournament(Long id) {
-        if (!tournamentRepository.existsById(id)) throw new TournamentNotFoundException(id);
+    private Ring findRing(Long tournamentId, Long id) {
+        return ringRepository.findByTournamentIdAndId(tournamentId, id).orElseThrow(() -> new RingNotFoundException(id));
     }
 }
