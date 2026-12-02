@@ -68,14 +68,18 @@ to update the name or email, or `POST /users/{id}/password` with a `password` fi
 to reset the password and end existing sessions. `DELETE /users/{id}` removes the
 account and clears its event assignments.
 
-## Calculate and publish standings
+## Score events and publish standings
 
 The routes below start with `/tournaments/{tournamentId}/events/{eventId}/scores`.
-The assigned scorekeeper can calculate, post, and unpost using a session cookie
-and CSRF token. These requests take an empty body.
+Administrators can score any event, including events without a scorekeeper.
+Scorekeepers can score their assigned events. All requests require a session
+cookie. Writes also require a CSRF token. Calculate, post, and unpost take an
+empty body.
 
 | Request | What it does |
 | --- | --- |
+| `GET` | Lists the event's saved scores. |
+| `PUT` | Enters or corrects a score using `entryId`, `judgeChairNumber`, and `score`. The event needs an assigned ring. |
 | `POST /calculate` | Requires a score for every entry from every judge. Saves and returns draft standings. |
 | `POST /post` | Publishes the current draft and marks the event `FINISHED`. A missing or stale draft returns `409 CALCULATION_REQUIRED`. |
 | `POST /unpost` | Returns published standings to `DRAFT` and keeps the event `FINISHED`. |
@@ -90,9 +94,16 @@ again. An unchanged draft can be reposted immediately. The roster, judge count,
 and ring assignment stay locked after an event finishes.
 
 To fill in missing scores for local testing, run `./script/seed-event-scores.sh 42`
-while the Compose database is running. Replace `42` with the ID of an unposted
-event that has a ring and entries. The script preserves existing scores and marks
-a draft stale when it adds scores.
+for one event or `./script/seed-event-scores.sh all` for every eligible event
+across open tournaments while the Compose database is running. Events need at
+least one entry. If an event has no ring, the script assigns the available ring
+with the lowest ID in the same tournament. Rings used only by finished events
+are available for reuse. Bulk mode reports skipped events, including events
+without an available ring, events with posted results, and events in closed
+tournaments. The script preserves existing scores and marks a draft stale when
+it adds scores.
+To test the export, calculate and post each event's standings, then close the
+tournament.
 
 ## Tournament status
 
@@ -124,6 +135,20 @@ tournament. Set `readOnly = true` for reads. Writes use the default and lock
 the tournament through the transaction. When the tournament ID is the second
 argument, set `tournamentIdArgument = 1`. Call annotated methods through their
 injected service bean so the proxy runs.
+
+## Download tournament results
+
+An administrator with a valid session can send
+`GET /tournaments/{tournamentId}/results/export` to download
+`<tournament_name>-<YYYY-MM-DD>-results.xlsx`. The date comes from the
+tournament start time in UTC. Close the tournament before
+downloading it. An open tournament returns `409 TOURNAMENT_NOT_CLOSED`.
+
+| Tab | Contents |
+| --- | --- |
+| Overview | Tournament name, venue, start time in UTC, status, and counts of registered competitors, events, and posted results. |
+| Competitors | Registration ID and final roster name for every registered competitor. |
+| Events | Event ID, event name, ring, judge count, registration ID, posted competitor name, place, placement points, and average. Unplaced entries have a blank place. |
 
 ## Test and build
 

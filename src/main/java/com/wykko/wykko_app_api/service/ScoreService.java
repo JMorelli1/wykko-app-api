@@ -52,9 +52,9 @@ public class ScoreService {
     public SavedScore save(AccountPrincipal account, Long tournamentId, Long eventId,
             Long eventEntryId, int judgeChairNumber, BigDecimal value) {
         // Assignment and account deletion take the user lock before the event lock.
-        var scorekeeper = users.findForUpdate(account.id()).orElseThrow(() ->
+        var scorer = users.findForUpdate(account.id()).orElseThrow(() ->
                 new EventApiException(403, "FORBIDDEN", "Insufficient permissions"));
-        Event event = lockAssignedEvent(account, tournamentId, eventId);
+        Event event = lockScoringEvent(account, tournamentId, eventId);
         var entry = entries.findByIdAndEventId(eventEntryId, eventId).orElseThrow(() ->
                 new EventApiException(404, "EVENT_ENTRY_NOT_FOUND", "Entry not found in the selected event"));
 
@@ -69,9 +69,9 @@ public class ScoreService {
         BigDecimal storedValue = value.setScale(3);
         boolean created = score == null;
         if (created) {
-            score = new Score(entry, judgeChairNumber, storedValue, scorekeeper);
+            score = new Score(entry, judgeChairNumber, storedValue, scorer);
         } else {
-            score.correct(storedValue, scorekeeper);
+            score.correct(storedValue, scorer);
         }
         if (event.getStatus() == EventStatus.SETUP) {
             event.setStatus(EventStatus.IN_PROGRESS);
@@ -92,7 +92,7 @@ public class ScoreService {
 
     @TournamentRequired(tournamentIdArgument = 1, eventNotFoundOnMissingTournament = true)
     public CalculationResponse calculate(AccountPrincipal account, Long tournamentId, Long eventId) {
-        Event event = lockAssignedEvent(account, tournamentId, eventId);
+        Event event = lockScoringEvent(account, tournamentId, eventId);
         if (event.getResultState() == ResultState.PUBLISHED) {
             throw new EventApiException(409, "EVENT_ALREADY_POSTED", "Unpost the results before calculating again");
         }
@@ -107,7 +107,7 @@ public class ScoreService {
 
     @TournamentRequired(tournamentIdArgument = 1, eventNotFoundOnMissingTournament = true)
     public void post(AccountPrincipal account, Long tournamentId, Long eventId) {
-        Event event = lockAssignedEvent(account, tournamentId, eventId);
+        Event event = lockScoringEvent(account, tournamentId, eventId);
         if (event.getResultState() == ResultState.PUBLISHED) {
             throw new EventApiException(409, "EVENT_ALREADY_POSTED", "Results have already been posted for this event");
         }
@@ -120,7 +120,7 @@ public class ScoreService {
 
     @TournamentRequired(tournamentIdArgument = 1, eventNotFoundOnMissingTournament = true)
     public void unpost(AccountPrincipal account, Long tournamentId, Long eventId) {
-        Event event = lockAssignedEvent(account, tournamentId, eventId);
+        Event event = lockScoringEvent(account, tournamentId, eventId);
         if (event.getResultState() != ResultState.PUBLISHED) {
             throw new EventApiException(409, "RESULTS_NOT_PUBLISHED", "No published results to unpost");
         }
@@ -139,7 +139,7 @@ public class ScoreService {
         return CalculationResponse.from(published);
     }
 
-    private Event lockAssignedEvent(AccountPrincipal account, Long tournamentId, Long eventId) {
+    private Event lockScoringEvent(AccountPrincipal account, Long tournamentId, Long eventId) {
         // The event row lock makes score edits and standings updates wait for each other's transactions.
         Event event = requireEvent(tournamentId, eventId, true);
         EventAccess.requireAssignment(event, account);

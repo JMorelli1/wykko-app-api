@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.EntityGraph;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -28,6 +29,9 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     int deleteInTournament(@Param("tournamentId") Long tournamentId, @Param("eventId") Long eventId);
 
     List<Event> findAllByTournamentIdOrderByIdAsc(Long tournamentId);
+
+    @EntityGraph(attributePaths = "ring")
+    List<Event> findAllWithRingByTournamentIdOrderByIdAsc(Long tournamentId);
     List<Event> findAllByTournamentIdAndScorekeeperIdOrderByIdAsc(Long tournamentId, Long scorekeeperId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

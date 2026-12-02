@@ -19,4 +19,12 @@ public interface EventResultRepository extends JpaRepository<EventResult, Long> 
               and exists (select 1 from Event e where e.id = r.eventId and e.resultState = PUBLISHED)
             """)
     List<EventResult> findPublished(Long eventId);
+
+    @EntityGraph(attributePaths = {"entry", "entry.registration"})
+    @Query("""
+            select r from EventResult r
+            join r.entry.event e
+            where e.tournament.id = :tournamentId and e.resultState = PUBLISHED
+            """)
+    List<EventResult> findPublishedByTournamentId(Long tournamentId);
 }

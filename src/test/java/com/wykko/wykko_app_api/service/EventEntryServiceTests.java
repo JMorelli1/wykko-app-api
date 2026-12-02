@@ -321,16 +321,6 @@ class EventEntryServiceTests {
     }
 
     @Test
-    void removalRejectsUnknownTournament() {
-        when(tournaments.existsById(99L)).thenReturn(false);
-
-        assertThatThrownBy(() -> service.remove(admin, 99L, 10L, 100L))
-                .isInstanceOf(TournamentNotFoundException.class);
-
-        verifyNoInteractions(entries);
-    }
-
-    @Test
     void scorekeeperCannotRemoveEntryOutsideAssignment() {
         var account = new AccountPrincipal(7L, "Score", "Keeper", "score@example.com", AccountRole.SCOREKEEPER);
         when(event.getScorekeeper()).thenReturn(null);

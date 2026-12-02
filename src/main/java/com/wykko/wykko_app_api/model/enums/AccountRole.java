@@ -14,7 +14,11 @@ public enum AccountRole {
         "competitors:read",
         "competitors:manage",
         "rings:read",
-        "rings:manage"
+        "rings:manage",
+        "scores:write",
+        "scores:calculate",
+        "scores:post",
+        "scores:unpost"
     )),
     SCOREKEEPER(Set.of(
         "tournaments:read",
