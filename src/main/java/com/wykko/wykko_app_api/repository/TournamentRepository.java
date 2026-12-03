@@ -18,6 +18,9 @@ public interface TournamentRepository extends JpaRepository<Tournament, Long> {
     @Query("select t from Tournament t where t.id = :id")
     Optional<Tournament> findForUpdate(@Param("id") Long id);
 
+    @Query("select t from Tournament t where exists (select e.id from Event e where e.tournament = t and e.scorekeeper.id = :id) order by t.startTimestamp desc, t.id desc")
+    List<Tournament> findAssigned(@Param("id") Long id);
+
     // Latest start first; id breaks ties so the order is always stable.
     @EntityGraph(attributePaths = "rings")
     List<Tournament> findAllByOrderByStartTimestampDescIdDesc();

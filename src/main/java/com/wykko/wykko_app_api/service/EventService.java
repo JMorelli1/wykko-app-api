@@ -135,8 +135,8 @@ public class EventService {
     private static void requireRingAssignmentAccess(Event event, AccountPrincipal account) {
         EventAccess.requireAssignment(event, account);
         if (account.accountRole() == AccountRole.SCOREKEEPER &&
-                (event.getStatus() != EventStatus.SETUP || event.getRing() != null || event.getResultState() == ResultState.PUBLISHED)) {
-            throw new EventApiException(409, "EVENT_RING_LOCKED", "Only an unstarted event without a ring can be assigned by a scorekeeper");
+                (event.getStatus() != EventStatus.SETUP || event.getResultState() == ResultState.PUBLISHED)) {
+            throw new EventApiException(409, "EVENT_RING_LOCKED", "The ring can only change before scoring starts");
         }
     }
 

@@ -1,5 +1,6 @@
 package com.wykko.wykko_app_api.controller;
 
+import com.wykko.wykko_app_api.model.dto.CompetitorResponse;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
@@ -18,7 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/tournaments/{tournamentId}/events/{eventId}/entries")
+@RequestMapping("/tournaments/{tournamentId}/events/{eventId}")
 public class EventEntryController {
 
     private final EventEntryService eventEntries;
@@ -27,13 +28,18 @@ public class EventEntryController {
         this.eventEntries = eventEntries;
     }
 
-    @GetMapping
+    @GetMapping("/eligible-competitors")
+    public List<CompetitorResponse> eligible(@AuthenticationPrincipal AccountPrincipal account, @PathVariable Long tournamentId, @PathVariable Long eventId) {
+        return eventEntries.eligible(account, tournamentId, eventId);
+    }
+
+    @GetMapping("/entries")
     public List<EventEntryResponse> list(@AuthenticationPrincipal AccountPrincipal account, @PathVariable Long tournamentId,
             @PathVariable Long eventId) {
         return eventEntries.list(account, tournamentId, eventId);
     }
 
-    @PostMapping
+    @PostMapping("/entries")
     @ResponseStatus(HttpStatus.CREATED)
     public EventEntryResponse create(@AuthenticationPrincipal AccountPrincipal account, @PathVariable Long tournamentId,
             @PathVariable Long eventId,
@@ -41,7 +47,7 @@ public class EventEntryController {
         return eventEntries.create(account, tournamentId, eventId, request);
     }
 
-    @DeleteMapping("/{entryId}")
+    @DeleteMapping("/entries/{entryId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void remove(@AuthenticationPrincipal AccountPrincipal account, @PathVariable Long tournamentId,
             @PathVariable Long eventId, @PathVariable Long entryId) {
