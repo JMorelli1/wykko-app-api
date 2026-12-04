@@ -55,7 +55,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationProvider accountAuthenticationProvider,
-            UserRepository users, DemoAccounts demos, Clock clock, SessionSettings settings, ObjectMapper json) throws Exception {
+                                            UserRepository users, DemoAccounts demos, Clock clock, SessionSettings settings, ObjectMapper json) throws Exception {
         var contexts = new HttpSessionSecurityContextRepository();
         var csrf = new HttpSessionCsrfTokenRepository();
         csrf.setHeaderName("X-CSRF-TOKEN");
@@ -73,16 +73,18 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/users/*").hasAuthority("users:manage")
                         .requestMatchers(HttpMethod.DELETE, "/users/*").hasAuthority("users:manage")
                         .requestMatchers(HttpMethod.GET, "/tournaments", "/tournaments/*").hasAuthority("tournaments:read")
-                        .requestMatchers(HttpMethod.POST, "/tournaments").hasAuthority("tournaments:manage")
                         .requestMatchers(HttpMethod.PATCH, "/tournaments/*").hasAuthority("tournaments:manage")
+                        .requestMatchers(HttpMethod.GET, "/tournaments/*/results/export").hasAuthority("tournaments:manage")
+                        .requestMatchers(HttpMethod.POST, "/tournaments", "/tournaments/*/activate", "/tournaments/*/close").hasAuthority("tournaments:manage")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/competitors", "/tournaments/*/competitors/*").hasAuthority("competitors:manage")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/competitors").hasAuthority("competitors:manage")
                         .requestMatchers(HttpMethod.PATCH, "/tournaments/*/competitors/*").hasAuthority("competitors:manage")
                         .requestMatchers(HttpMethod.DELETE, "/tournaments/*/competitors/*").hasAuthority("competitors:manage")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/events", "/tournaments/*/events/*").hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/events").hasAuthority("tournaments:manage")
-                        .requestMatchers(HttpMethod.PATCH, "/tournaments/*/events/assignScorekeeper",
-                                "/tournaments/*/events/assignToRing").hasAuthority("tournaments:manage")
+                        .requestMatchers(HttpMethod.GET, "/tournaments/*/events/*/available-rings").hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
+                        .requestMatchers(HttpMethod.PATCH, "/tournaments/*/events/assignScorekeeper").hasAuthority("tournaments:manage")
+                        .requestMatchers(HttpMethod.PATCH, "/tournaments/*/events/assignToRing").hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
                         .requestMatchers(HttpMethod.PATCH, "/tournaments/*/events/*").hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
                         .requestMatchers(HttpMethod.DELETE, "/tournaments/*/events/*").hasAuthority("tournaments:manage")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/events/*/entries").hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
@@ -94,7 +96,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/events/*/scores/post").hasAuthority("scores:post")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/events/*/scores/unpost").hasAuthority("scores:unpost")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/events/*/scores/published")
-                            .hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
+                        .hasAnyAuthority("tournaments:manage", "ROLE_SCOREKEEPER")
                         .requestMatchers(HttpMethod.GET, "/tournaments/*/rings", "/tournaments/*/rings/*").hasAuthority("rings:read")
                         .requestMatchers(HttpMethod.POST, "/tournaments/*/rings").hasAuthority("rings:manage")
                         .requestMatchers(HttpMethod.PATCH, "/tournaments/*/rings/*").hasAuthority("rings:manage")
