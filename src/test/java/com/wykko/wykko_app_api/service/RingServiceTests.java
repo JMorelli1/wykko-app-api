@@ -3,7 +3,6 @@ package com.wykko.wykko_app_api.service;
 import com.wykko.wykko_app_api.exception.RingSaveException;
 import com.wykko.wykko_app_api.exception.RingDeleteException;
 import com.wykko.wykko_app_api.exception.RingNotFoundException;
-import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.PatchRingRequest;
 import com.wykko.wykko_app_api.model.entity.Ring;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -44,7 +43,7 @@ class RingServiceTests {
         // Reading these collections would fail because they have no Hibernate session.
         tournament.setRings(new PersistentBag<>());
         tournament.setCompetitors(new PersistentBag<>());
-        when(tournaments.findById(1L)).thenReturn(Optional.of(tournament));
+        when(tournaments.getReferenceById(1L)).thenReturn(tournament);
         var cause = new DataIntegrityViolationException("database constraint failure");
         when(rings.save(any())).thenThrow(cause);
 
@@ -60,7 +59,6 @@ class RingServiceTests {
         Ring ring = Ring.builder().name("Original").location("Hall").tournament(tournament).build();
         ring.setId(7L);
         ring.setCreatedAt(Instant.parse("2026-11-14T15:00:00Z"));
-        when(tournaments.existsById(1L)).thenReturn(true);
         when(rings.findByTournamentIdAndId(1L, 7L)).thenReturn(Optional.of(ring));
         return ring;
     }
@@ -97,15 +95,7 @@ class RingServiceTests {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void mutationsRejectUnknownTournamentBeforeLookingUpRing(boolean patch) {
-        assertThrows(TournamentNotFoundException.class, () -> mutate(patch));
-        verifyNoInteractions(rings);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
     void mutationsRejectMissingOrForeignRing(boolean patch) {
-        when(tournaments.existsById(1L)).thenReturn(true);
         when(rings.findByTournamentIdAndId(1L, 7L)).thenReturn(Optional.empty());
         assertThrows(RingNotFoundException.class, () -> mutate(patch));
         verify(rings, never()).saveAndFlush(any());

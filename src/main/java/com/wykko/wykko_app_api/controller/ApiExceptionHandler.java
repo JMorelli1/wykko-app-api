@@ -87,6 +87,11 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(404).body(new ApiError("TOURNAMENT_NOT_FOUND", "Tournament not found"));
     }
  
+    @ExceptionHandler(TournamentConflictException.class)
+    ResponseEntity<ApiError> tournamentConflict(TournamentConflictException exception) {
+        return ResponseEntity.status(409).body(new ApiError(exception.code(), exception.getMessage()));
+    }
+
     @ExceptionHandler(TournamentSaveException.class)
     ResponseEntity<ApiError> tournamentSaveFailed(TournamentSaveException exception) {
         log.error("Tournament save failed: {}", exception.getMessage(), exception);

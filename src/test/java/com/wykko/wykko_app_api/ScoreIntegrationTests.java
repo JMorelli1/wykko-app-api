@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.wykko.wykko_app_api.model.dto.CreateEventRequest;
 import com.wykko.wykko_app_api.model.entity.User;
 import com.wykko.wykko_app_api.model.enums.AccountRole;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
+import com.wykko.wykko_app_api.service.EventService;
 import com.wykko.wykko_app_api.service.ScoreService;
+import com.wykko.wykko_app_api.service.TournamentService;
 import com.wykko.wykko_app_api.support.SessionHttpTestSupport;
 import java.math.BigDecimal;
 import java.net.http.HttpResponse;
@@ -20,6 +23,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -27,7 +32,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ScoreIntegrationTests extends SessionHttpTestSupport {
     private final List<Long> tournamentIds = new ArrayList<>();
 
+    @Autowired private EventService eventService;
     @Autowired private ScoreService scoreService;
+    @Autowired private TournamentService tournamentService;
     @Autowired private TransactionTemplate transactions;
 
     @AfterEach
@@ -117,7 +124,7 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
     }
 
     @Test
-    void scoreRoutesRequireTheAssignedScorekeeperAndScopeEntriesToTheEvent() throws Exception {
+    void scoreRoutesEnforceScorekeeperAssignmentAndScopeEntriesToTheEvent() throws Exception {
         var user = account(AccountRole.SCOREKEEPER);
         var replacement = account(AccountRole.SCOREKEEPER);
         var owner = login(user);
@@ -132,13 +139,14 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         String csrf = owner.csrf();
 
         assertError(browser().get(event.scores()), 401, "UNAUTHENTICATED");
-        assertError(admin.get(event.scores()), 403, "FORBIDDEN");
-        assertError(save(admin, entry, 1, "9", admin.csrf()), 403, "FORBIDDEN");
         assertError(other.get(event.scores()), 403, "FORBIDDEN");
         assertError(save(other, entry, 1, "9", other.csrf()), 403, "FORBIDDEN");
         assertError(save(owner, entry, 1, "9", null), 403, "INVALID_CSRF");
         assertError(owner.get(new ScoringEvent(tournamentId, foreignEvent.eventId()).scores()), 404, "EVENT_NOT_FOUND");
         assertError(save(owner, new Entry(event, foreignEntry.entryId(), foreignEntry.registrationId()), 1, "9", csrf),
+                404, "EVENT_ENTRY_NOT_FOUND");
+        assertError(admin.get(new ScoringEvent(tournamentId, foreignEvent.eventId()).scores()), 404, "EVENT_NOT_FOUND");
+        assertError(save(admin, new Entry(event, foreignEntry.entryId(), foreignEntry.registrationId()), 1, "9", admin.csrf()),
                 404, "EVENT_ENTRY_NOT_FOUND");
 
         assertThat(save(owner, entry, 1, "8", csrf).statusCode()).isEqualTo(201);
@@ -279,7 +287,7 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         assertError(calculate(anonymous, event, anonymous.csrf()), 401, "UNAUTHENTICATED");
         assertError(calculate(owner, event, null), 403, "INVALID_CSRF");
         assertError(calculate(other, event, other.csrf()), 403, "FORBIDDEN");
-        assertError(calculate(admin, event, admin.csrf()), 403, "FORBIDDEN");
+        assertError(calculate(admin, event, admin.csrf()), 409, "EVENT_EMPTY");
         assertError(calculate(owner, new ScoringEvent(tournament(), event.eventId()), csrf), 404, "EVENT_NOT_FOUND");
         assertError(calculate(owner, event, csrf), 409, "EVENT_EMPTY");
         var entry = entry(event);
@@ -372,7 +380,6 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         assertThat(node(published)).isEqualTo(node(calculated));
         assertError(other.get(publishedPath), 403, "FORBIDDEN");
         assertError(save(owner, first, 1, "10", csrf), 409, "EVENT_SCORES_LOCKED");
-        assertError(resultAction(admin, event, "unpost", admin.csrf()), 403, "FORBIDDEN");
         assertError(resultAction(other, event, "unpost", other.csrf()), 403, "FORBIDDEN");
 
         assertThat(resultAction(owner, event, "unpost", csrf).statusCode()).isEqualTo(204);
@@ -460,22 +467,231 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
         assertThat(save(owner, entry, 1, "8", csrf).statusCode()).isEqualTo(201);
         assertThat(calculate(owner, event, csrf).statusCode()).isEqualTo(200);
 
+        assertCompetingWriteWaits(
+                () -> scoreService.post(principal, tournamentId, event.eventId()),
+                () -> jdbc.queryForObject("SELECT id FROM events WHERE id = ? FOR NO KEY UPDATE",
+                        Long.class, event.eventId()));
+        assertThat(resultState(owner, event)).isEqualTo("PUBLISHED");
+        assertError(save(owner, entry, 1, "10", csrf), 409, "EVENT_SCORES_LOCKED");
+    }
+
+    @Test
+    void onlyAdministratorsCanCloseAndAnEmptyTournamentCanClose() throws Exception {
+        var admin = login(account(AccountRole.ADMIN));
+        var keeper = login(account(AccountRole.SCOREKEEPER));
+        var signedOut = browser();
+        var created = send(admin, "POST", "/tournaments",
+                "{\"name\":\"Empty\",\"venue\":\"Hall\",\"startTimestamp\":\"2026-12-01T15:00:00Z\"}");
+        assertThat(created.statusCode()).isEqualTo(201);
+        long id = node(created).path("tournamentId").asLong();
+        tournamentIds.add(id);
+        assertThat(node(created).path("status").asString()).isEqualTo("SETUP");
+        String path = "/tournaments/" + id;
+
+        assertError(send(signedOut, "POST", path + "/close", null), 401, "UNAUTHENTICATED");
+        assertError(send(keeper, "POST", path + "/close", null), 403, "FORBIDDEN");
+        assertError(admin.send("POST", path + "/close", null, null, null), 403, "INVALID_CSRF");
+        assertError(send(admin, "POST", "/tournaments/" + Long.MAX_VALUE + "/close", null),
+                404, "TOURNAMENT_NOT_FOUND");
+        assertThat(node(admin.get(path)).path("status").asString()).isEqualTo("SETUP");
+
+        var closed = send(admin, "POST", path + "/close", null);
+        assertThat(closed.statusCode()).isEqualTo(200);
+        assertThat(node(closed).path("status").asString()).isEqualTo("CLOSED");
+        assertThat(node(send(admin, "POST", path + "/close", null))).isEqualTo(node(closed));
+    }
+
+    @Test
+    void closureRejectsAllTournamentWritesAndKeepsPublishedResultsAndAccountsAvailable() throws Exception {
+        var admin = login(account(AccountRole.ADMIN));
+        var user = account(AccountRole.SCOREKEEPER);
+        var owner = login(user);
+        long tournamentId = tournament();
+        long ringId = ring(tournamentId);
+        var event = event(tournamentId, user.getId(), ringId, 1);
+        var entry = entry(event);
+        String tournamentPath = "/tournaments/" + tournamentId;
+        String closePath = tournamentPath + "/close";
+        String publishedPath = event.scores() + "/published";
+        String csrf = owner.csrf();
+
+        assertThat(send(admin, "POST", tournamentPath + "/activate", null).statusCode()).isEqualTo(200);
+        assertError(send(admin, "POST", closePath, null), 409, "TOURNAMENT_EVENTS_NOT_POSTED");
+        publish(owner, entry);
+        assertThat(resultAction(owner, event, "unpost", csrf).statusCode()).isEqualTo(204);
+        assertThat(node(admin.get(event.path())).path("status").asString()).isEqualTo("FINISHED");
+        assertError(send(admin, "POST", closePath, null), 409, "TOURNAMENT_EVENTS_NOT_POSTED");
+        assertThat(node(admin.get(tournamentPath)).path("status").asString()).isEqualTo("ACTIVE");
+        assertThat(resultAction(owner, event, "post", csrf).statusCode()).isEqualTo(204);
+
+        var published = node(admin.get(publishedPath));
+        assertThat(send(admin, "POST", closePath, null).statusCode()).isEqualTo(200);
+        var closed = node(admin.get(tournamentPath));
+        assertThat(closed.path("status").asString()).isEqualTo("CLOSED");
+        assertThat(node(admin.get("/tournaments"))).contains(closed);
+
+        String rings = tournamentPath + "/rings";
+        String registration = "{\"firstName\":\"New\",\"lastName\":\"Name\"}";
+        String competitors = tournamentPath + "/competitors";
+        String eventDetails = "{\"name\":\"New event\",\"judgeCount\":1}";
+        assertClosed(send(admin, "POST", rings, "{\"name\":\"New ring\"}"));
+        assertClosed(send(admin, "PATCH", rings + "/" + ringId, "{\"name\":\"Renamed ring\"}"));
+        assertClosed(send(admin, "DELETE", rings + "/" + ringId, null));
+        assertClosed(send(admin, "POST", competitors, registration));
+        assertClosed(send(admin, "PATCH", competitors + "/" + entry.registrationId(), registration));
+        assertClosed(send(admin, "DELETE", competitors + "/" + entry.registrationId(), null));
+        assertClosed(send(admin, "POST", event.collection(), eventDetails));
+        assertClosed(send(owner, "PATCH", event.path(), eventDetails));
+        assertClosed(send(admin, "DELETE", event.path(), null));
+        assertClosed(assignRing(admin, event, ringId, admin.csrf()));
+        assertClosed(send(admin, "PATCH", event.collection() + "/assignScorekeeper",
+                "{\"eventId\":%d,\"scorekeeperId\":null}".formatted(event.eventId())));
+        assertClosed(send(owner, "POST", event.path() + "/entries",
+                "{\"registrationId\":%d}".formatted(entry.registrationId())));
+        assertClosed(save(owner, entry, 1, "9", csrf));
+        String adminCsrf = admin.csrf();
+        assertClosed(save(admin, entry, 1, "9", adminCsrf));
+        for (String action : List.of("calculate", "post", "unpost")) {
+            assertClosed(resultAction(owner, event, action, csrf));
+            assertClosed(resultAction(admin, event, action, adminCsrf));
+        }
+
+        assertThat(node(admin.get(tournamentPath))).isEqualTo(closed);
+        assertThat(admin.get(rings).statusCode()).isEqualTo(200);
+        assertThat(admin.get(competitors).statusCode()).isEqualTo(200);
+        assertThat(owner.get(event.collection()).statusCode()).isEqualTo(200);
+        assertThat(owner.get(event.path() + "/entries").statusCode()).isEqualTo(200);
+        assertThat(owner.get(event.scores()).statusCode()).isEqualTo(200);
+        assertThat(node(admin.get(event.scores()))).isEqualTo(node(owner.get(event.scores())));
+        assertThat(node(owner.get(publishedPath))).isEqualTo(published);
+        assertThat(owner.get("/auth/me").statusCode()).isEqualTo(200);
+        assertThat(send(admin, "DELETE", "/users/" + user.getId(), null).statusCode()).isEqualTo(204);
+        assertThat(node(admin.get(event.path())).path("scorekeeperId").isNull()).isTrue();
+        assertThat(node(admin.get(publishedPath))).isEqualTo(published);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void closeAndEventCreationUseTheSameTournamentLock(boolean closeFirst) throws Exception {
+        var admin = login(account(AccountRole.ADMIN));
+        long id = tournament();
+        String closePath = "/tournaments/" + id + "/close";
+        String eventsPath = "/tournaments/" + id + "/events";
+        Runnable close = () -> tournamentService.closeTournament(id);
+        Runnable create = () -> eventService.create(id, new CreateEventRequest("Forms", 1));
+
+        assertCompetingWriteWaits(closeFirst ? close : create, closeFirst ? create : close);
+
+        if (closeFirst) {
+            assertClosed(send(admin, "POST", eventsPath, "{\"name\":\"Forms\",\"judgeCount\":1}"));
+            assertThat(node(admin.get(eventsPath)).isEmpty()).isTrue();
+        } else {
+            assertError(send(admin, "POST", closePath, null), 409, "TOURNAMENT_EVENTS_NOT_POSTED");
+            assertThat(node(admin.get("/tournaments/" + id)).path("status").asString()).isEqualTo("SETUP");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void closeAndUnpostUseTheSameTournamentLock(boolean closeFirst) throws Exception {
+        var admin = login(account(AccountRole.ADMIN));
+        var user = account(AccountRole.SCOREKEEPER);
+        var owner = login(user);
+        long id = tournament();
+        var event = event(id, user.getId(), ring(id), 1);
+        publish(owner, entry(event));
+        Runnable close = () -> tournamentService.closeTournament(id);
+        Runnable unpost = () -> scoreService.unpost(AccountPrincipal.from(user), id, event.eventId());
+
+        assertCompetingWriteWaits(closeFirst ? close : unpost, closeFirst ? unpost : close);
+
+        if (closeFirst) {
+            assertClosed(resultAction(owner, event, "unpost", owner.csrf()));
+            assertThat(resultState(owner, event)).isEqualTo("PUBLISHED");
+        } else {
+            assertError(send(admin, "POST", "/tournaments/" + id + "/close", null),
+                    409, "TOURNAMENT_EVENTS_NOT_POSTED");
+            assertThat(resultState(owner, event)).isEqualTo("DRAFT");
+        }
+    }
+
+    private void assertCompetingWriteWaits(Runnable first, Runnable competing) throws Exception {
         try (var executor = Executors.newSingleThreadExecutor()) {
             transactions.executeWithoutResult(status -> {
-                scoreService.post(principal, tournamentId, event.eventId());
-                var blockedWrite = executor.submit(() -> transactions.execute(writeStatus -> {
+                first.run();
+                var attempt = executor.submit(() -> transactions.executeWithoutResult(competingStatus -> {
                     jdbc.execute("SET LOCAL lock_timeout = '500ms'");
-                    return scoreService.save(principal, tournamentId, event.eventId(), entry.entryId(), 1, BigDecimal.TEN);
+                    competing.run();
                 }));
-
-                assertThatThrownBy(() -> blockedWrite.get(10, TimeUnit.SECONDS))
+                assertThatThrownBy(() -> attempt.get(10, TimeUnit.SECONDS))
                         .isInstanceOf(ExecutionException.class)
                         .satisfies(error -> assertThat(NestedExceptionUtils.getMostSpecificCause(error))
                                 .isInstanceOfSatisfying(SQLException.class, sql -> assertThat(sql.getSQLState()).isEqualTo("55P03")));
             });
         }
-        assertThat(resultState(owner, event)).isEqualTo("PUBLISHED");
-        assertError(save(owner, entry, 1, "10", csrf), 409, "EVENT_SCORES_LOCKED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void administratorCanScoreAndPublishRegardlessOfAssignment(boolean assigned) throws Exception {
+        var administrator = account(AccountRole.ADMIN);
+        var admin = login(administrator);
+        var keeper = account(AccountRole.SCOREKEEPER);
+        Long assignedId = assigned ? keeper.getId() : null;
+        long tournamentId = tournament();
+        var event = event(tournamentId, assignedId, ring(tournamentId), 1);
+        var first = entry(event);
+        var second = entry(event);
+        var otherEvent = event(tournamentId, null, null, 1);
+        var otherEntry = entry(otherEvent);
+        assertError(save(admin, new Entry(event, otherEntry.entryId(), otherEntry.registrationId()), 1, "8", admin.csrf()),
+                404, "EVENT_ENTRY_NOT_FOUND");
+        assertError(save(admin, otherEntry, 1, "8", admin.csrf()), 409, "RING_REQUIRED");
+        String csrf = admin.csrf();
+        var permissions = node(admin.get("/auth/me")).path("permissions");
+        for (String permission : List.of("scores:write", "scores:calculate", "scores:post", "scores:unpost")) {
+            assertThat(permissions.valueStream().map(value -> value.asString())).contains(permission);
+        }
+        assertThat(node(admin.get(event.scores()))).isEmpty();
+        assertError(save(admin, first, 1, "8", null), 403, "INVALID_CSRF");
+        assertThat(save(admin, first, 1, "8", csrf).statusCode()).isEqualTo(201);
+        assertError(calculate(admin, event, csrf), 409, "INCOMPLETE_SCORES");
+        assertThat(save(admin, second, 1, "9", csrf).statusCode()).isEqualTo(201);
+        assertThat(node(admin.get(event.scores())).size()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT scorekeeper_id FROM scores WHERE event_entry_id = ?", Long.class, first.entryId()))
+                .isEqualTo(administrator.getId());
+
+        assertThat(calculate(admin, event, csrf).statusCode()).isEqualTo(200);
+        assertThat(resultAction(admin, event, "post", csrf).statusCode()).isEqualTo(204);
+        assertError(save(admin, first, 1, "10", csrf), 409, "EVENT_SCORES_LOCKED");
+        assertThat(resultAction(admin, event, "unpost", csrf).statusCode()).isEqualTo(204);
+        assertThat(save(admin, first, 1, "10", csrf).statusCode()).isEqualTo(200);
+        assertThat(resultState(admin, event)).isEqualTo("STALE");
+        assertError(resultAction(admin, event, "post", csrf), 409, "CALCULATION_REQUIRED");
+        assertThat(calculate(admin, event, csrf).statusCode()).isEqualTo(200);
+        assertThat(resultAction(admin, event, "post", csrf).statusCode()).isEqualTo(204);
+        var published = admin.get(event.scores() + "/published");
+        assertThat(published.statusCode()).isEqualTo(200);
+        assertThat(node(published).path("standings").path(0).path("eventEntryId").asLong()).isEqualTo(first.entryId());
+        assertThat(jdbc.queryForObject("SELECT scorekeeper_id FROM scores WHERE event_entry_id = ?", Long.class, first.entryId()))
+                .isEqualTo(administrator.getId());
+        assertThat(jdbc.queryForObject("SELECT scorekeeper_id FROM events WHERE id = ?", Long.class, event.eventId()))
+                .isEqualTo(assignedId);
+    }
+
+    private void publish(Browser owner, Entry entry) throws Exception {
+        String csrf = owner.csrf();
+        assertThat(save(owner, entry, 1, "8", csrf).statusCode()).isEqualTo(201);
+        assertThat(calculate(owner, entry.event(), csrf).statusCode()).isEqualTo(200);
+        assertThat(resultAction(owner, entry.event(), "post", csrf).statusCode()).isEqualTo(204);
+    }
+
+    private HttpResponse<String> send(Browser browser, String method, String path, String body) throws Exception {
+        return browser.send(method, path, body, body == null ? null : "application/json", browser.csrf());
+    }
+
+    private void assertClosed(HttpResponse<String> response) {
+        assertError(response, 409, "TOURNAMENT_CLOSED");
     }
 
     private List<StoredResult> storedResults(ScoringEvent event) {

@@ -1,7 +1,7 @@
 package com.wykko.wykko_app_api.service;
 
+import com.wykko.wykko_app_api.annotation.TournamentRequired;
 import com.wykko.wykko_app_api.exception.EventApiException;
-import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.model.dto.CreateEventEntryRequest;
 import com.wykko.wykko_app_api.model.dto.EventEntryResponse;
 import com.wykko.wykko_app_api.model.entity.Competitor;
@@ -12,28 +12,23 @@ import com.wykko.wykko_app_api.model.enums.ResultState;
 import com.wykko.wykko_app_api.repository.CompetitorRepository;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
-import com.wykko.wykko_app_api.repository.TournamentRepository;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
 import java.util.List;
 import org.hibernate.exception.ConstraintViolationException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class EventEntryService {
 
-    private final TournamentRepository tournaments;
     private final EventRepository events;
     private final CompetitorRepository registrations;
     private final EventEntryRepository entries;
 
-
+    @TournamentRequired(readOnly = true, tournamentIdArgument = 1)
     public List<EventEntryResponse> list(AccountPrincipal account, Long tournamentId, Long eventId) {
-        requireTournament(tournamentId);
         EventAccess.requireAssignment(requireEvent(tournamentId, eventId, false), account);
 
         return entries.findByEventIdOrderByCreatedAtAsc(eventId)
@@ -42,15 +37,12 @@ public class EventEntryService {
                 .toList();
     }
 
-    @Transactional
+    @TournamentRequired(tournamentIdArgument = 1)
     public EventEntryResponse create(
             AccountPrincipal account,
             Long tournamentId,
             Long eventId,
             CreateEventEntryRequest request) {
-
-        requireTournament(tournamentId);
-
         Event event = requireEvent(tournamentId, eventId, true);
         EventAccess.requireAssignment(event, account);
 
@@ -101,10 +93,8 @@ public class EventEntryService {
         return EventEntryResponse.from(saved);
     }
 
-    @Transactional
+    @TournamentRequired (tournamentIdArgument = 1)
     public void remove(AccountPrincipal account, Long tournamentId, Long eventId, Long entryId) {
-        requireTournament(tournamentId);
-
         Event event = requireEvent(tournamentId, eventId, true);
         EventAccess.requireAssignment(event, account);
 
@@ -129,12 +119,6 @@ public class EventEntryService {
         event.invalidateDraft();
     }
 
-    private void requireTournament(Long tournamentId) {
-        if (!tournaments.existsById(tournamentId)) {
-            throw new TournamentNotFoundException(tournamentId);
-        }
-    }
-
     private Event requireEvent(Long tournamentId, Long eventId, boolean forUpdate) {
         return (forUpdate ? events.findForUpdate(eventId, tournamentId) : events.findByIdAndTournamentId(eventId, tournamentId))
                 .orElseThrow(() ->
@@ -152,5 +136,4 @@ public class EventEntryService {
                     "Competitors cannot be added after scoring has started");
         }
     }
-
 }

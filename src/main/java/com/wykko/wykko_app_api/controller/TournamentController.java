@@ -38,6 +38,16 @@ public class TournamentController {
         return ResponseEntity.ok(tournamentService.getTournament(id));
     }
  
+    @PostMapping("/tournaments/{id}/activate")
+    public ResponseEntity<TournamentResponse> activateTournament(@PathVariable Long id) {
+        return ResponseEntity.ok(tournamentService.activateTournament(id));
+    }
+
+    @PostMapping("/tournaments/{id}/close")
+    public ResponseEntity<TournamentResponse> closeTournament(@PathVariable Long id) {
+        return ResponseEntity.ok(tournamentService.closeTournament(id));
+    }
+
     @PostMapping("/tournaments")
     public ResponseEntity<TournamentResponse> createTournament(@Valid @RequestBody CreateTournamentRequest request) {
         Tournament saved = tournamentService.createTournament(request);

@@ -8,6 +8,7 @@ import com.wykko.wykko_app_api.model.dto.AssignScorekeeperRequest;
 import com.wykko.wykko_app_api.model.dto.CreateEventRequest;
 import com.wykko.wykko_app_api.model.dto.EventResponse;
 import com.wykko.wykko_app_api.model.dto.PatchEventRequest;
+import com.wykko.wykko_app_api.model.dto.RingResponse;
 import com.wykko.wykko_app_api.service.EventService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -51,9 +52,14 @@ public class EventController {
         return ResponseEntity.ok().body(events.patchEvent(account, tournamentId, eventId, request));
     }
 
+    @GetMapping("/{eventId}/available-rings")
+    public ResponseEntity<List<RingResponse>> availableRings(@AuthenticationPrincipal AccountPrincipal account, @PathVariable Long tournamentId, @PathVariable Long eventId) {
+        return ResponseEntity.ok(events.availableRings(account, tournamentId, eventId));
+    }
+
     @PatchMapping("/assignToRing")
-    public ResponseEntity<EventResponse> assignToRing(@PathVariable Long tournamentId, @Valid @RequestBody AssignRingRequest request) {
-        return ResponseEntity.ok(events.assignToRing(tournamentId, request.eventId(), request.ringId()));
+    public ResponseEntity<EventResponse> assignToRing(@AuthenticationPrincipal AccountPrincipal account, @PathVariable Long tournamentId, @Valid @RequestBody AssignRingRequest request) {
+        return ResponseEntity.ok(events.assignToRing(account, tournamentId, request.eventId(), request.ringId()));
     }
 
     @PatchMapping("/assignScorekeeper")

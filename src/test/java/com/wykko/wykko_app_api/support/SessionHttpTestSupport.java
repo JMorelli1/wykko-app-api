@@ -66,6 +66,10 @@ public abstract class SessionHttpTestSupport {
             client = HttpClient.newBuilder().cookieHandler(cookies).build();
         }
         public HttpResponse<String> get(String path) throws Exception { return send("GET", path, null, null, null); }
+        public HttpResponse<byte[]> getBytes(String path) throws Exception {
+            var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build();
+            return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        }
         public HttpResponse<String> send(String method, String path, String body, String contentType, String token) throws Exception {
             var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                     .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));

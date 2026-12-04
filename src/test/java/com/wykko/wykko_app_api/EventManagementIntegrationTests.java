@@ -120,6 +120,44 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         }
     }
 
+    @Test void scorekeeperCanAssignOnlyAnAvailableRingToTheirOwnUnstartedEvent() throws Exception {
+        var admin = login(AccountRole.ADMIN);
+        var assignedUser = account(AccountRole.SCOREKEEPER);
+        var keeper = browser();
+        assertThat(keeper.login(assignedUser.getEmail(), PASSWORD, keeper.csrf()).statusCode()).isEqualTo(200);
+        String eventsPath = path();
+        String ringsPath = eventsPath.replace("/events", "/rings");
+        long own = createEvent(admin, eventsPath);
+        long other = createEvent(admin, eventsPath);
+        long occupied = createRing(admin, ringsPath, "Occupied");
+        long available = createRing(admin, ringsPath, "Available");
+        assertThat(assign(admin, eventsPath, other, occupied, admin.csrf()).statusCode()).isEqualTo(200);
+        var assignment = admin.send("PATCH", eventsPath + "/assignScorekeeper",
+                "{\"eventId\":%d,\"scorekeeperId\":%d}".formatted(own, assignedUser.getId()), "application/json", admin.csrf());
+        assertThat(assignment.statusCode()).isEqualTo(200);
+
+        var choices = keeper.get(eventsPath + "/" + own + "/available-rings");
+        assertThat(choices.statusCode()).isEqualTo(200);
+        assertThat(node(choices).size()).isEqualTo(1);
+        assertThat(node(choices).path(0).path("ringId").asLong()).isEqualTo(available);
+        assertThat(keeper.get(eventsPath + "/" + other + "/available-rings").statusCode()).isEqualTo(403);
+        assertThat(assign(keeper, eventsPath, other, available, keeper.csrf()).statusCode()).isEqualTo(403);
+        assertThat(assign(keeper, eventsPath, own, occupied, keeper.csrf()).statusCode()).isEqualTo(409);
+
+        var saved = assign(keeper, eventsPath, own, available, keeper.csrf());
+        assertThat(saved.statusCode()).isEqualTo(200);
+        assertThat(node(saved).path("ring").path("ringId").asLong()).isEqualTo(available);
+        long another = createRing(admin, ringsPath, "Another");
+        assertThat(assign(keeper, eventsPath, own, another, keeper.csrf()).statusCode()).isEqualTo(409);
+        assertThat(node(admin.get(eventsPath + "/" + own)).path("ring").path("ringId").asLong()).isEqualTo(available);
+    }
+
+    private long createRing(Browser admin, String path, String name) throws Exception {
+        var created = admin.send("POST", path, "{\"name\":\"%s\"}".formatted(name), "application/json", admin.csrf());
+        assertThat(created.statusCode()).isEqualTo(201);
+        return node(created).path("ringId").asLong();
+    }
+
     private long createEvent(Browser admin, String path) throws Exception {
         var response = admin.send("POST", path, "{\"name\":\"Forms\",\"judgeCount\":3}", "application/json", admin.csrf());
         assertThat(response.statusCode()).isEqualTo(201);
