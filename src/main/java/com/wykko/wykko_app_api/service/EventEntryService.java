@@ -12,6 +12,7 @@ import com.wykko.wykko_app_api.model.enums.ResultState;
 import com.wykko.wykko_app_api.repository.CompetitorRepository;
 import com.wykko.wykko_app_api.repository.EventEntryRepository;
 import com.wykko.wykko_app_api.repository.EventRepository;
+import com.wykko.wykko_app_api.model.dto.CompetitorResponse;
 import com.wykko.wykko_app_api.security.AccountPrincipal;
 import java.util.List;
 import org.hibernate.exception.ConstraintViolationException;
@@ -26,6 +27,14 @@ public class EventEntryService {
     private final EventRepository events;
     private final CompetitorRepository registrations;
     private final EventEntryRepository entries;
+
+    @TournamentRequired(readOnly = true, tournamentIdArgument = 1)
+    public List<CompetitorResponse> eligible(AccountPrincipal account, Long tournamentId, Long eventId) {
+        Event event = requireEvent(tournamentId, eventId, false);
+        EventAccess.requireAssignment(event, account);
+        requireOpenEvent(event);
+        return registrations.findEligible(tournamentId, eventId).stream().map(CompetitorResponse::from).toList();
+    }
 
     @TournamentRequired(readOnly = true, tournamentIdArgument = 1)
     public List<EventEntryResponse> list(AccountPrincipal account, Long tournamentId, Long eventId) {

@@ -136,6 +136,9 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
                 "{\"eventId\":%d,\"scorekeeperId\":%d}".formatted(own, assignedUser.getId()), "application/json", admin.csrf());
         assertThat(assignment.statusCode()).isEqualTo(200);
 
+        assertThat(node(keeper.get("/me/assigned-tournaments")).size()).isEqualTo(1);
+        assertThat(keeper.get(eventsPath + "/" + own + "/eligible-competitors").statusCode()).isEqualTo(200);
+        assertThat(keeper.get(eventsPath + "/" + other + "/eligible-competitors").statusCode()).isEqualTo(403);
         var choices = keeper.get(eventsPath + "/" + own + "/available-rings");
         assertThat(choices.statusCode()).isEqualTo(200);
         assertThat(node(choices).size()).isEqualTo(1);
@@ -148,8 +151,8 @@ class EventManagementIntegrationTests extends SessionHttpTestSupport {
         assertThat(saved.statusCode()).isEqualTo(200);
         assertThat(node(saved).path("ring").path("ringId").asLong()).isEqualTo(available);
         long another = createRing(admin, ringsPath, "Another");
-        assertThat(assign(keeper, eventsPath, own, another, keeper.csrf()).statusCode()).isEqualTo(409);
-        assertThat(node(admin.get(eventsPath + "/" + own)).path("ring").path("ringId").asLong()).isEqualTo(available);
+        assertThat(assign(keeper, eventsPath, own, another, keeper.csrf()).statusCode()).isEqualTo(200);
+        assertThat(node(admin.get(eventsPath + "/" + own)).path("ring").path("ringId").asLong()).isEqualTo(another);
     }
 
     private long createRing(Browser admin, String path, String name) throws Exception {

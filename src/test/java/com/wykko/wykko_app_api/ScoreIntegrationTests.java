@@ -258,8 +258,12 @@ class ScoreIntegrationTests extends SessionHttpTestSupport {
 
         assertThat(save(owner, entry(first), 1, "8", ownerCsrf).statusCode()).isEqualTo(201);
         assertError(assignRing(admin, next, ringId, adminCsrf), 409, "RING_ALREADY_ASSIGNED");
+        assertThat(node(owner.get(next.path() + "/available-rings")).size()).isZero();
 
         jdbc.update("UPDATE events SET status = 'FINISHED' WHERE id = ?", first.eventId());
+        var choices = node(owner.get(next.path() + "/available-rings"));
+        assertThat(choices.size()).isEqualTo(1);
+        assertThat(choices.get(0).path("ringId").asLong()).isEqualTo(ringId);
         var assignment = assignRing(admin, next, ringId, adminCsrf);
         assertThat(assignment.statusCode()).isEqualTo(200);
         assertThat(node(assignment).path("ring").path("ringId").asLong()).isEqualTo(ringId);
