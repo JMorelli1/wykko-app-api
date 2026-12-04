@@ -100,6 +100,7 @@ public class TournamentService {
             issues.add(new FieldIssue(violation.getPropertyPath().toString(), violation.getMessage()));
         }
 
+        // startTimestamp checked for issues
         Instant start = parseStart(request.startTimestamp(), issues);
 
         if (!issues.isEmpty()) {
@@ -108,10 +109,7 @@ public class TournamentService {
         }
 
 
-
-        // Check and save Tournament, MIGHT need helper method for Tournament to TournamentResponse
-
-
+        // Check and save Tournament values
         if (request.name() != null) {
             tournament.setName(request.name().trim());
         }
@@ -122,16 +120,6 @@ public class TournamentService {
             tournament.setStartTimestamp(start);
         }
 
-//        Tournament updatedTournament = tournamentRepository.saveAndFlush(tournament);
-        //Tournament updatedTournament = tournamentRepository.save(tournament);
-
-//        return new TournamentResponse(
-//                updatedTournament.getId(),
-//                updatedTournament.getName(),
-//                updatedTournament.getVenue(),
-//                updatedTournament.getStartTimestamp().atOffset()
-//        );
-//        return TournamentResponse.from(tournamentRepository.saveAndFlush(tournament));
 
         try {
             // saveAndFlush so a database failure surfaces here instead of at commit time.
