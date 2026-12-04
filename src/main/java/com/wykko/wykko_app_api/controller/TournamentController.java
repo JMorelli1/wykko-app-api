@@ -47,7 +47,6 @@ public class TournamentController {
 
     @PatchMapping("/tournaments/{id}")
     public ResponseEntity<TournamentResponse> patchTournament(@PathVariable Long id, @Valid @RequestBody PatchTournamentRequest request) {
-        TournamentResponse updatedTournament = tournamentService.patchTournament(id, request);
-        return ResponseEntity.ok(updatedTournament);
+        return ResponseEntity.ok(tournamentService.patchTournament(id, request));
     }
 }

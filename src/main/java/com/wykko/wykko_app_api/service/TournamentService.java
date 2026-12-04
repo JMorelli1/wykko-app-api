@@ -87,10 +87,30 @@ public class TournamentService {
 
     @Transactional
     public TournamentResponse patchTournament(Long id, PatchTournamentRequest request) {
-        // Might need to check for empty request
 
-        // Tournament
-        Tournament tournament = tournamentRepository.findById(id).orElseThrow(() -> new TournamentNotFoundException(id));
+        //Checks if Tournament exist, if not throws Exception
+        Tournament tournament = findTournament(id);
+
+        if (request == null) {
+            throw new TournamentValidationException(List.of(new FieldIssue("request", "Request body is required")));
+        }
+
+        List<FieldIssue> issues = new ArrayList<>();
+        for (ConstraintViolation<PatchTournamentRequest> violation : validator.validate(request)) {
+            issues.add(new FieldIssue(violation.getPropertyPath().toString(), violation.getMessage()));
+        }
+
+        Instant start = parseStart(request.startTimestamp(), issues);
+
+        if (!issues.isEmpty()) {
+            issues.sort(Comparator.comparing(FieldIssue::field).thenComparing(FieldIssue::message));
+            throw new TournamentValidationException(issues);
+        }
+
+
+
+        // Check and save Tournament, MIGHT need helper method for Tournament to TournamentResponse
+
 
         if (request.name() != null) {
             tournament.setName(request.name().trim());
@@ -98,11 +118,12 @@ public class TournamentService {
         if (request.venue() != null) {
             tournament.setVenue(request.venue().trim());
         }
-        if (request.startTimestamp() != null) {
-            tournament.setStartTimestamp(request.startTimestamp());
+        if (start != null) {
+            tournament.setStartTimestamp(start);
         }
 
-        Tournament updatedTournament = tournamentRepository.save(tournament);
+//        Tournament updatedTournament = tournamentRepository.saveAndFlush(tournament);
+        //Tournament updatedTournament = tournamentRepository.save(tournament);
 
 //        return new TournamentResponse(
 //                updatedTournament.getId(),
@@ -110,8 +131,22 @@ public class TournamentService {
 //                updatedTournament.getVenue(),
 //                updatedTournament.getStartTimestamp().atOffset()
 //        );
-        return TournamentResponse.from(updatedTournament);
+//        return TournamentResponse.from(tournamentRepository.saveAndFlush(tournament));
 
+        try {
+            // saveAndFlush so a database failure surfaces here instead of at commit time.
+            // Catching DataAccessException (which includes DataIntegrityViolationException) also keeps
+            // ApiExceptionHandler's account "EMAIL_EXISTS" handler from ever answering a tournament save.
+            return TournamentResponse.from(tournamentRepository.saveAndFlush(tournament));
+        } catch (DataAccessException ex) {
+            log.error("Failed to save tournament", ex);
+            throw new TournamentSaveException(ex);
+        }
+
+    }
+
+    private Tournament findTournament(Long id) {
+        return tournamentRepository.findById(id).orElseThrow(() -> new TournamentNotFoundException(id));
     }
 
     private static Instant parseStart(String value, List<FieldIssue> issues) {
