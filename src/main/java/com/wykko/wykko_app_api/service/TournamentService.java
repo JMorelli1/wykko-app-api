@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+import com.wykko.wykko_app_api.model.dto.PatchTournamentRequest;
+import jakarta.persistence.EntityNotFoundException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -128,6 +130,58 @@ public class TournamentService {
     @TournamentRequired(readOnly = true)
     public TournamentResponse getTournament(Long id) {
         return TournamentResponse.from(tournamentRepository.getReferenceById(id));
+    }
+
+    @Transactional
+    public TournamentResponse patchTournament(Long id, PatchTournamentRequest request) {
+
+        //Checks if Tournament exist, if not throws Exception
+        Tournament tournament = findTournament(id);
+
+        if (request == null) {
+            throw new TournamentValidationException(List.of(new FieldIssue("request", "Request body is required")));
+        }
+
+        List<FieldIssue> issues = new ArrayList<>();
+        for (ConstraintViolation<PatchTournamentRequest> violation : validator.validate(request)) {
+            issues.add(new FieldIssue(violation.getPropertyPath().toString(), violation.getMessage()));
+        }
+
+        // startTimestamp checked for issues
+        Instant start = parseStart(request.startTimestamp(), issues);
+
+        if (!issues.isEmpty()) {
+            issues.sort(Comparator.comparing(FieldIssue::field).thenComparing(FieldIssue::message));
+            throw new TournamentValidationException(issues);
+        }
+
+
+        // Check and save Tournament values
+        if (request.name() != null) {
+            tournament.setName(request.name().trim());
+        }
+        if (request.venue() != null) {
+            tournament.setVenue(request.venue().trim());
+        }
+        if (start != null) {
+            tournament.setStartTimestamp(start);
+        }
+
+
+        try {
+            // saveAndFlush so a database failure surfaces here instead of at commit time.
+            // Catching DataAccessException (which includes DataIntegrityViolationException) also keeps
+            // ApiExceptionHandler's account "EMAIL_EXISTS" handler from ever answering a tournament save.
+            return TournamentResponse.from(tournamentRepository.saveAndFlush(tournament));
+        } catch (DataAccessException ex) {
+            log.error("Failed to save tournament", ex);
+            throw new TournamentSaveException(ex);
+        }
+
+    }
+
+    private Tournament findTournament(Long id) {
+        return tournamentRepository.findById(id).orElseThrow(() -> new TournamentNotFoundException(id));
     }
 
     private static Instant parseStart(String value, List<FieldIssue> issues) {

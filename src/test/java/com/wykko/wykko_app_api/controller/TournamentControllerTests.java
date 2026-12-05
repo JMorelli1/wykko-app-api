@@ -4,6 +4,7 @@ import com.wykko.wykko_app_api.exception.TournamentNotFoundException;
 import com.wykko.wykko_app_api.exception.TournamentSaveException;
 import com.wykko.wykko_app_api.exception.TournamentValidationException;
 import com.wykko.wykko_app_api.model.dto.CreateTournamentRequest;
+import com.wykko.wykko_app_api.model.dto.PatchTournamentRequest;
 import com.wykko.wykko_app_api.model.dto.TournamentResponse;
 import com.wykko.wykko_app_api.model.dto.ValidationApiError.FieldIssue;
 import com.wykko.wykko_app_api.model.entity.Tournament;
@@ -24,11 +25,11 @@ import java.util.List;
  
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -194,4 +195,73 @@ class TournamentControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.startTimestamp").value(startUtc));
     }
+
+
+
+    // --- patch tournament ---
+
+    @Test
+    void patchTournamentReturnsTheUpdatedTournament() throws Exception {
+        when(tournamentService.patchTournament(eq(7L), any(PatchTournamentRequest.class)))
+                .thenReturn(TournamentResponse.from(
+                        tournament(7L, "Southern Region Open", "Dothan, AL", "2026-11-14T15:00:00Z")));
+
+        mockMvc.perform(patch("/tournaments/7").contentType(MediaType.APPLICATION_JSON)
+                        .content(json("Southern Region Open", "Dothan, AL", "2026-11-14T09:00:00-06:00")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tournamentId").value(7))
+                .andExpect(jsonPath("$.name").value("Southern Region Open"))
+                .andExpect(jsonPath("$.venue").value("Dothan, AL"))
+                .andExpect(jsonPath("$.startTimestamp").value("2026-11-14T15:00:00Z"));
+    }
+
+
+    @Test
+    void patchTournamentRejectsInvalidInput() throws Exception {
+        when(tournamentService.patchTournament(eq(7L), any(PatchTournamentRequest.class)))
+                .thenThrow(new TournamentValidationException(List.of(new FieldIssue("name", "name must not be blank"))));
+
+        mockMvc.perform(patch("/tournaments/7").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "   "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.fields[0].field").value("name"));
+
+    }
+
+
+    @Test
+    void patchTournamentReturnsNotFound() throws Exception {
+        when(tournamentService.patchTournament(eq(404L), any(PatchTournamentRequest.class)))
+                .thenThrow(new TournamentNotFoundException(404L));
+
+        mockMvc.perform(patch("/tournaments/404").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TOURNAMENT_NOT_FOUND"));
+
+    }
+
+    @Test
+    void patchTournamentReturnsInvalidId() throws Exception {
+        when(tournamentService.patchTournament(eq(404L), any(PatchTournamentRequest.class)))
+                .thenThrow(new TournamentNotFoundException(404L));
+
+        mockMvc.perform(patch("/tournaments/abc").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_ID"));
+    }
+
+    @Test
+    void patchTournamentReturnsErrorOnFailedSave() throws Exception {
+        when(tournamentService.patchTournament(eq(7L), any(PatchTournamentRequest.class)))
+                .thenThrow(new TournamentSaveException(new RuntimeException("database down")));
+
+        mockMvc.perform(patch("/tournaments/7").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("TOURNAMENT_SAVE_FAILED"));
+    }
+
+
 }
